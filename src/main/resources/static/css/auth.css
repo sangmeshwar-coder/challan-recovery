@@ -1,0 +1,574 @@
+* {
+    box-sizing: border-box;
+}
+
+:root {
+    --black: #1c1c1b;
+    --black-soft: #262625;
+    --cream: #f3f1ed;
+    --white: #ffffff;
+    --border: #cfcdc8;
+    --text: #1c1c1b;
+    --muted: #5b5b57;
+    --light-muted: #cfcfcb;
+    --blue: #1d4ed8;
+    --danger: #b00020;
+    --success: #146c2e;
+}
+
+
+/* =========================================
+   BASE
+   ========================================= */
+
+html,
+body {
+    margin: 0;
+    padding: 0;
+    min-height: 100%;
+}
+
+body.auth {
+    min-height: 100vh;
+
+    display: grid;
+    grid-template-columns: minmax(420px, 43%) 1fr;
+
+    font-family:
+        Inter,
+        -apple-system,
+        BlinkMacSystemFont,
+        "Segoe UI",
+        Roboto,
+        Arial,
+        sans-serif;
+
+    color: var(--text);
+    background: var(--cream);
+}
+
+
+/* =========================================
+   LEFT BRANDING PANEL
+   ========================================= */
+
+.brand {
+    min-height: 100vh;
+
+    background: var(--black);
+    color: var(--white);
+
+    padding: 68px;
+
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+
+    gap: 40px;
+}
+
+
+/* Logo */
+
+.brand .logo {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.3px;
+}
+
+.brand .logo span {
+    width: 48px;
+    height: 48px;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    border: 1px solid #ffffff;
+
+    font-size: 11px;
+    font-weight: 600;
+}
+
+
+/* Main branding content */
+
+.brand > div:nth-child(2) {
+    max-width: 560px;
+}
+
+.brand h2 {
+    margin: 0 0 24px;
+
+    font-size: clamp(38px, 4vw, 48px);
+    line-height: 1.08;
+
+    letter-spacing: -1.5px;
+}
+
+.brand p {
+    margin: 0;
+
+    max-width: 600px;
+
+    color: var(--light-muted);
+
+    font-size: 17px;
+    line-height: 1.65;
+}
+
+
+/* Security note */
+
+.brand .note {
+    max-width: 525px;
+
+    border: 1px dashed #666663;
+
+    padding: 18px;
+
+    color: var(--light-muted);
+
+    font-size: 14px;
+    line-height: 1.55;
+}
+
+
+/* =========================================
+   RIGHT AUTHENTICATION PANEL
+   ========================================= */
+
+.panel {
+    min-height: 100vh;
+
+    display: grid;
+    place-items: center;
+
+    padding: 64px 72px;
+}
+
+
+/*
+ * Main authentication content.
+ */
+.panel > .box {
+    width: min(470px, 100%);
+}
+
+
+/* =========================================
+   TYPOGRAPHY
+   ========================================= */
+
+.box {
+    display: grid;
+    gap: 18px;
+}
+
+.box h1 {
+    margin: 0;
+
+    font-size: 34px;
+    line-height: 1.15;
+
+    letter-spacing: -0.8px;
+}
+
+.box h2 {
+    margin: 8px 0 0;
+
+    font-size: 19px;
+    line-height: 1.3;
+}
+
+.muted {
+    margin: 0;
+
+    color: var(--muted);
+
+    font-size: 14px;
+    line-height: 1.6;
+}
+
+
+/* =========================================
+   FORM
+   ========================================= */
+
+label {
+    display: grid;
+    gap: 7px;
+
+    font-size: 15px;
+    font-weight: 600;
+}
+
+input {
+    width: 100%;
+
+    min-height: 52px;
+
+    padding: 12px 14px;
+
+    border: 1px solid var(--border);
+
+    border-radius: 0;
+
+    background: var(--white);
+
+    color: var(--text);
+
+    font-family: inherit;
+    font-size: 15px;
+
+    outline: none;
+
+    transition:
+        border-color 0.15s ease,
+        box-shadow 0.15s ease;
+}
+
+input::placeholder {
+    color: #999793;
+}
+
+input:focus {
+    border-color: #77756f;
+
+    box-shadow:
+        0 0 0 2px rgba(28, 28, 27, 0.08);
+}
+
+
+/* =========================================
+   PRIMARY BUTTON
+   ========================================= */
+
+button {
+    min-height: 52px;
+
+    padding: 13px 18px;
+
+    border: 1px solid var(--black);
+
+    border-radius: 0;
+
+    background: var(--black);
+    color: var(--white);
+
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 700;
+
+    cursor: pointer;
+
+    transition:
+        background 0.15s ease,
+        transform 0.1s ease;
+		
+	margin-top: 12px;
+}
+
+button:hover {
+    background: #2b2b29;
+}
+
+button:active {
+    transform: translateY(1px);
+}
+
+
+/* =========================================
+   LINKS
+   ========================================= */
+
+a {
+    color: var(--blue);
+
+    text-decoration: none;
+
+    font-size: 14px;
+}
+
+a:hover {
+    text-decoration: underline;
+}
+
+button.link {
+    min-height: auto;
+
+    padding: 4px 0;
+
+    border: 0;
+
+    background: transparent;
+
+    color: var(--blue);
+
+    font-size: 14px;
+    font-weight: 500;
+
+    text-align: left;
+}
+
+button.link:hover {
+    background: transparent;
+    text-decoration: underline;
+}
+
+
+/* =========================================
+   ERROR / SUCCESS
+   ========================================= */
+
+.err {
+    margin: 0;
+
+    color: var(--danger);
+
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.ok {
+    margin: 0;
+
+    color: var(--success);
+
+    font-size: 14px;
+}
+
+
+/* =========================================
+   OTP
+   ========================================= */
+
+.otp-form {
+    width: 100%;
+}
+
+.otp {
+    display: grid;
+
+    grid-template-columns: repeat(6, 1fr);
+
+    gap: 8px;
+
+    width: 100%;
+}
+
+.otp input {
+    min-width: 0;
+
+    height: 58px;
+
+    padding: 8px 0;
+
+    text-align: center;
+
+    font-size: 24px;
+    font-weight: 600;
+
+    border: 1px solid var(--border);
+
+    background: var(--white);
+}
+
+.otp input:focus {
+    border-color: var(--black);
+}
+
+
+/* =========================================
+   BACKUP CODE
+   ========================================= */
+
+.hide {
+    display: none;
+}
+
+
+/* =========================================
+   QR CODE
+   ========================================= */
+
+.qr {
+    width: fit-content;
+
+    display: grid;
+    place-items: center;
+
+    margin: 4px auto 0;
+
+    padding: 14px;
+
+    background: var(--white);
+
+    border: 1px solid var(--border);
+}
+
+.qr img {
+    display: block;
+
+    width: 240px;
+    height: 240px;
+}
+
+
+/* =========================================
+   MANUAL AUTHENTICATOR KEY
+   ========================================= */
+
+.key {
+    padding: 13px 14px;
+
+    border: 1px solid var(--border);
+
+    background: var(--white);
+
+    font-family:
+        ui-monospace,
+        SFMono-Regular,
+        Consolas,
+        monospace;
+
+    font-size: 15px;
+
+    letter-spacing: 1px;
+
+    word-break: break-all;
+}
+
+
+/* =========================================
+   INSTRUCTIONS
+   ========================================= */
+
+ol {
+    margin: 0;
+
+    padding-left: 22px;
+
+    display: grid;
+
+    gap: 8px;
+
+    font-size: 14px;
+
+    line-height: 1.5;
+}
+
+
+/* =========================================
+   BACKUP CODES
+   ========================================= */
+
+.codes {
+    display: grid;
+
+    grid-template-columns: 1fr 1fr;
+
+    gap: 8px;
+
+    padding: 16px;
+
+    border: 1px solid var(--border);
+
+    background: var(--white);
+
+    font-family:
+        ui-monospace,
+        SFMono-Regular,
+        Consolas,
+        monospace;
+
+    font-size: 15px;
+}
+
+
+/* =========================================
+   RESPONSIVE
+   ========================================= */
+
+@media (max-width: 900px) {
+
+    body.auth {
+        grid-template-columns: 1fr;
+    }
+
+    .brand {
+        min-height: auto;
+
+        padding: 36px 28px;
+
+        gap: 60px;
+    }
+
+    .brand h2 {
+        font-size: 36px;
+    }
+
+    .brand .note {
+        margin-top: 10px;
+    }
+
+    .panel {
+        min-height: auto;
+
+        padding: 48px 28px 64px;
+    }
+}
+
+
+@media (max-width: 520px) {
+
+    .brand {
+        padding: 28px 22px;
+    }
+
+    .brand .logo {
+        font-size: 17px;
+    }
+
+    .brand .logo span {
+        width: 42px;
+        height: 42px;
+    }
+
+    .brand h2 {
+        font-size: 30px;
+    }
+
+    .brand p {
+        font-size: 15px;
+    }
+
+    .panel {
+        padding: 36px 20px 48px;
+    }
+
+    .box h1 {
+        font-size: 30px;
+    }
+
+    .otp {
+        gap: 5px;
+    }
+
+    .otp input {
+        height: 52px;
+        font-size: 21px;
+    }
+
+    .codes {
+        grid-template-columns: 1fr;
+    }
+	
+	.otp-form button {
+	    margin-top: 12px;
+	}
+}

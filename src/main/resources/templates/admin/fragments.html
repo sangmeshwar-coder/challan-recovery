@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+
+<aside th:fragment="sidebar" class="sb">
+
+    <a th:href="@{/admin}" class="sb-brand">
+        <!--<span class="sb-logo">LOGO</span>-->
+        <span>Challan Recovery</span>
+    </a>
+
+    <nav class="sb-nav">
+
+        <a th:href="@{/admin}" class="sb-link" th:classappend="${navPath == '/admin'} ? 'active'">Home</a>
+
+        <!-- MIS -->
+        <div th:if="${showMis}">
+            <div class="sb-section">MIS</div>
+            <span class="sb-link soon" th:if="${navPerms.contains('EXECUTIVE')}">Executive summary</span>
+            <span class="sb-link soon" th:if="${navPerms.contains('RECOVERY')}">Recovery</span>
+            <span class="sb-link soon" th:if="${navPerms.contains('CHANNEL')}">Channels</span>
+            <span class="sb-link soon" th:if="${navPerms.contains('CAMPAIGN')}">Campaign performance</span>
+            <span class="sb-link soon" th:if="${navPerms.contains('SPEND')}">Spend &amp; return</span>
+            <span class="sb-link soon" th:if="${navPerms.contains('RECONCILIATION')}">Reconciliation</span>
+            <span class="sb-link soon" th:if="${navPerms.contains('DIVISION')}">Divisions</span>
+            <span class="sb-link soon" th:if="${navPerms.contains('CITIZEN_RESPONSES')}">Citizen responses</span>
+        </div>
+
+        <!-- OPERATIONS -->
+        <div th:if="${showOps}">
+            <div class="sb-section">Operations</div>
+			<a th:if="${navPerms.contains('SYNC_HEALTH')}" th:href="@{/admin/data-sync}" class="sb-link"
+			th:classappend="${#strings.startsWith(navPath, '/admin/data-sync')} ? 'active'">Data sync</a>
+            <!--<span class="sb-link soon" th:if="${navPerms.contains('SYNC_HEALTH')}">Data sync</span>-->
+            <span class="sb-link soon" th:if="${navPerms.contains('SYNC_HEALTH')}">Data health</span>
+            <span class="sb-link soon" th:if="${navPerms.contains('CAMPAIGN_EDIT')}">Campaigns</span>
+            <span class="sb-link soon" th:if="${navPerms.contains('CAMPAIGN_EDIT')}">Audiences</span>
+            <span class="sb-link soon" th:if="${navPerms.contains('CAMPAIGN_EDIT')}">Templates</span>
+            <span class="sb-link soon" th:if="${navPerms.contains('CITIZEN_RESPONSES')}">Citizen lookup</span>
+            <span class="sb-link soon" th:if="${navPerms.contains('RECONCILIATION')}">Exceptions</span>
+        </div>
+
+        <!-- ADMIN -->
+        <div th:if="${showAdmin}">
+            <div class="sb-section">Admin</div>
+            <span class="sb-link soon" th:if="${navPerms.contains('EXPORT')}">Reports &amp; exports</span>
+            <span class="sb-link soon" th:if="${navPerms.contains('USER_MANAGE')}">Alerts</span>
+            <span class="sb-link soon" th:if="${navPerms.contains('USER_MANAGE')}">Integrations</span>
+            <a th:if="${navPerms.contains('USER_MANAGE')}" th:href="@{/admin/users}" class="sb-link"
+               th:classappend="${#strings.startsWith(navPath, '/admin/users') or #strings.startsWith(navPath, '/admin/audit')} ? 'active'">Users &amp; audit log</a>
+            <span class="sb-link soon" th:if="${navPerms.contains('USER_MANAGE')}">Rules &amp; guardrails</span>
+        </div>
+
+    </nav>
+
+    <div class="sb-user">
+        <div class="sb-avatar" th:text="${meInitials}">AK</div>
+        <div class="sb-user-text">
+            <b th:text="${meName}">Name</b>
+            <span th:text="${meRole}">Role</span>
+        </div>
+        <form th:action="@{/logout}" method="post">
+            <button type="submit" class="sb-signout">Sign out</button>
+        </form>
+    </div>
+
+</aside>
+
+</body>
+</html>

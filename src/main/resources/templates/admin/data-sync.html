@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>Data sync - Challan Recovery Admin</title>
+
+	<link rel="stylesheet" th:href="@{/css/admin.css}">
+	<link rel="stylesheet" th:href="@{/css/sidebar.css}">
+	<link rel="stylesheet" th:href="@{/css/access.css}">
+</head>
+
+<body class="app-shell">
+
+	<div th:replace="~{admin/fragments :: sidebar}"></div>
+
+	<main class="ua-page">
+
+		<div class="ua-head">
+			<h1>Data sync</h1>
+			<button type="button" class="ua-btn primary" id="openUpload">Upload challan file</button>
+		</div>
+
+		<p class="ua-alert" th:if="${error}" th:text="${error}"></p>
+		<p class="ua-hint" th:if="${ok}" th:text="${ok}"></p>
+
+		<div class="ua-grid">
+
+			<!-- Sources -->
+			<section class="ua-card">
+				<div class="ua-card-head">
+					<h2>Sources</h2>
+				</div>
+				<div class="ua-scroll">
+					<table class="ua-table">
+						<thead>
+							<tr>
+								<th>Source</th>
+								<th>Run now</th>
+							</tr>
+						</thead>
+						<tbody>
+							<tr th:each="s : ${sources}">
+								<td th:text="${s}">source</td>
+								<td>
+									<form method="post" th:action="@{/admin/data-sync/{s}/run(s=${s})}">
+										<button type="submit" class="ua-btn small">Run now</button>
+									</form>
+								</td>
+							</tr>
+						</tbody>
+					</table>
+				</div>
+				<p class="ua-legend">Run now pulls from the portal API. Use Upload challan file when the portal can only supply a CSV.</p>
+			</section>
+
+		</div>
+
+		<!-- Recent runs -->
+		<section class="ua-card">
+			<div class="ua-card-head">
+				<h2>Recent runs</h2>
+			</div>
+			<div class="ua-scroll">
+				<table class="ua-table">
+					<thead>
+						<tr>
+							<th>Run</th>
+							<th>Source</th>
+							<th>Started</th>
+							<th>Status</th>
+						</tr>
+					</thead>
+					<tbody>
+						<tr th:each="r : ${runs}">
+							<td th:text="'#' + ${r.id}">#1</td>
+							<td th:text="${r.source}">source</td>
+							<td th:text="${r.startedAt}">time</td>
+							<td>
+								<span class="ua-st"
+									th:classappend="${r.status.name() == 'SUCCESS'} ? 'active' : (${r.status.name() == 'FAILED'} ? 'off' : 'warn')"
+									th:text="${r.status}">SUCCESS</span>
+							</td>
+						</tr>
+						<tr th:if="${#lists.isEmpty(runs)}">
+							<td colspan="4" class="ua-empty">No runs yet.</td>
+						</tr>
+					</tbody>
+				</table>
+			</div>
+		</section>
+
+	</main>
+
+	<!-- Upload dialog -->
+	<dialog id="uploadDialog" class="ua-dialog">
+		<form class="ua-form" method="post" th:action="@{/admin/data-sync/upload}" enctype="multipart/form-data">
+			<h2>Upload pending challans (CSV)</h2>
+			<label>Source
+				<select name="source" required>
+					<option value="state_portal">State portal</option>
+					<option value="echallan">e-Challan</option>
+				</select>
+			</label>
+			<label>CSV file
+				<input type="file" name="file" accept=".csv" required>
+			</label>
+			<label>Checksum file (optional)
+				<input type="file" name="checksum" accept=".sha256">
+			</label>
+			<p class="ua-hint">File name must be challans_{source}_{YYYYMMDD}_{HHMM}.csv, for example challans_state_20261201_1200.csv</p>
+			<div class="ua-actions">
+				<button type="button" class="ua-btn" id="closeUpload">Cancel</button>
+				<button type="submit" class="ua-btn primary">Upload and import</button>
+			</div>
+		</form>
+	</dialog>
+
+	<script>
+		const dlg = document.getElementById('uploadDialog');
+		document.getElementById('openUpload').addEventListener('click', () => dlg.showModal());
+		document.getElementById('closeUpload').addEventListener('click', () => dlg.close());
+	</script>
+</body>
+
+</html>

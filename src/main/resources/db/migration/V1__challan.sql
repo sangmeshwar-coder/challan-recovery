@@ -1,0 +1,25 @@
+CREATE TABLE challan (
+    id                BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    challan_no        VARCHAR(40)  NOT NULL,
+    vehicle_no        VARCHAR(15)  NOT NULL,
+    vehicle_type      VARCHAR(20)  NOT NULL,
+    offence_code      VARCHAR(20)  NOT NULL,
+    offence_desc      VARCHAR(255) NOT NULL,
+    amount_paise      BIGINT       NOT NULL,
+    issued_at         TIMESTAMPTZ  NOT NULL,
+    location          VARCHAR(255),
+    division_code     VARCHAR(20)  NOT NULL,
+    status            VARCHAR(20)  NOT NULL,
+    owner_name        VARCHAR(120),
+    owner_mobile      VARCHAR(10),
+    evidence_url      VARCHAR(1000),
+    due_date          DATE,
+    portal_updated_at TIMESTAMPTZ  NOT NULL,
+    source            VARCHAR(30)  NOT NULL,
+    created_at        TIMESTAMPTZ  NOT NULL DEFAULT now(),
+
+    CONSTRAINT uq_challan_challan_no UNIQUE (challan_no),
+    CONSTRAINT ck_challan_amount_positive CHECK (amount_paise > 0),
+    CONSTRAINT ck_challan_status CHECK (status IN ('PENDING','PAID','COURT','CANCELLED','DISPOSED')),
+    CONSTRAINT ck_challan_vehicle_type CHECK (vehicle_type IN ('TWO_WHEELER','CAR','AUTO','LMV_COMMERCIAL','HMV','OTHER'))
+);

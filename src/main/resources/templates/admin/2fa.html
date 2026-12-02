@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+
+<html xmlns:th="http://www.thymeleaf.org">
+
+<head>
+
+	<meta charset="utf-8">
+
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+
+	<title>Two-step verification · Challan Recovery Platform</title>
+
+	<link rel="stylesheet" th:href="@{/css/auth.css}">
+
+</head>
+
+
+<body class="auth">
+
+
+	<!-- ==========================================
+     LEFT BRANDING
+     ========================================== -->
+
+	<aside class="brand">
+
+		<div class="logo">
+
+			<span>LOGO</span>
+
+			<strong>
+				Challan Recovery Platform
+			</strong>
+
+		</div>
+
+
+		<div>
+
+			<h2>
+				Secure access.
+				Stay protected.
+			</h2>
+
+			<p>
+				Your account is protected with two-step verification.
+				Keep your authenticator and backup codes secure.
+			</p>
+
+		</div>
+
+
+		<div class="note">
+
+			For authorised department and vendor staff only.
+			All activity is recorded in the audit log.
+
+		</div>
+
+	</aside>
+
+
+	<!-- ==========================================
+     RIGHT CONTENT
+     ========================================== -->
+
+	<main class="panel">
+
+		<section class="box">
+
+			<h1>
+				Two-step verification
+			</h1>
+
+
+			<p class="ok">
+				✓ Your authenticator app is active.
+			</p>
+
+
+			<p class="err" th:if="${error}" th:text="${error}">
+			</p>
+
+
+			<!-- ======================================
+         BACKUP CODES
+         ====================================== -->
+
+			<div th:if="${backupCodes != null}" class="box">
+
+				<h2>
+					Your backup codes
+				</h2>
+
+
+				<p class="err">
+					Save these now. They are shown only once.
+				</p>
+
+
+				<p class="muted">
+
+					If you lose your phone, each code lets you
+					sign in once. Keep them somewhere safe,
+					apart from your password.
+
+				</p>
+
+
+				<div class="codes">
+
+					<span th:each="c : ${backupCodes}" th:text="${c}">
+					</span>
+
+				</div>
+
+			</div>
+
+
+			<!-- Remaining codes -->
+
+			<p class="muted">
+
+				Unused backup codes:
+
+				<b th:text="${remaining}">
+					0
+				</b>
+
+			</p>
+
+
+			<!-- ======================================
+         CREATE NEW BACKUP CODES
+         ====================================== -->
+
+			<form class="box" method="post" th:action="@{/admin/2fa/backup-codes}">
+
+				<h2>
+					Create new backup codes
+				</h2>
+
+
+				<p class="muted">
+
+					The old codes stop working immediately.
+					Enter your password to confirm.
+
+				</p>
+
+
+				<label>
+
+					Password
+
+					<input type="password" name="password" autocomplete="current-password" required>
+
+				</label>
+
+
+				<button type="submit">
+					Create new backup codes
+				</button>
+
+			</form>
+
+
+			<p>
+
+				<a th:href="@{/admin}">
+					Continue to the dashboard
+				</a>
+
+			</p>
+
+		</section>
+
+	</main>
+
+</body>
+
+</html>

@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+	<title>Audit Log - Challan Recovery Admin</title>
+
+	<link rel="stylesheet" th:href="@{/css/admin.css}">
+	<link rel="stylesheet" th:href="@{/css/audit.css}">
+	<link rel="stylesheet" th:href="@{/css/sidebar.css}">
+</head>
+
+<body class="app-shell">
+
+	<!-- Navigation -->
+	<div th:replace="~{admin/fragments :: sidebar}"></div>
+
+
+	<main class="audit-page">
+
+		<!-- =====================================================
+             PAGE HEADER
+             ===================================================== -->
+
+		<div class="audit-header">
+
+			<div>
+
+				<h1>Audit Log</h1>
+
+				<p>
+					Latest 200 system activities and administrative actions.
+				</p>
+
+			</div>
+
+			<div class="log-count">
+				Latest 200
+			</div>
+
+		</div>
+
+
+		<!-- =====================================================
+             AUDIT TABLE
+             ===================================================== -->
+
+		<section class="audit-card">
+
+			<div class="audit-table-wrapper">
+
+				<table class="audit-table">
+
+					<thead>
+
+						<tr>
+							<th>Time</th>
+							<th>Actor</th>
+							<th>Action</th>
+							<th>Target</th>
+							<th>Detail</th>
+							<th>IP Address</th>
+						</tr>
+
+					</thead>
+
+
+					<tbody>
+
+						<tr th:each="l : ${logs}">
+
+							<!-- Time -->
+							<td class="audit-time" th:text="${l.at}">
+							</td>
+
+
+							<!-- Actor -->
+							<td>
+
+								<div class="actor">
+
+									<div class="actor-avatar"
+										th:text="${#strings.substring(l.actor, 0, 1).toUpperCase()}">
+										A
+									</div>
+
+									<span th:text="${l.actor}">
+										admin
+									</span>
+
+								</div>
+
+							</td>
+
+
+							<!-- Action -->
+							<td>
+
+								<span class="action-badge"
+									th:classappend="' action-' + ${l.action.name().toLowerCase()}"
+									th:text="${l.action}">
+									LOGIN
+								</span>
+
+							</td>
+
+
+							<!-- Target -->
+							<td class="target" th:text="${l.target}">
+							</td>
+
+
+							<!-- Detail -->
+							<td class="detail" th:text="${l.detail}">
+							</td>
+
+
+							<!-- IP -->
+							<td class="ip-address" th:text="${l.ip}">
+							</td>
+
+						</tr>
+
+
+						<!-- Empty State -->
+
+						<tr th:if="${#lists.isEmpty(logs)}">
+
+							<td colspan="6" class="empty-state">
+
+								<div class="empty-icon">
+									✓
+								</div>
+
+								<h3>No audit logs found</h3>
+
+								<p>
+									There are no recorded activities yet.
+								</p>
+
+							</td>
+
+						</tr>
+
+					</tbody>
+
+				</table>
+
+			</div>
+
+		</section>
+
+	</main>
+
+</bodyclass="app-shell">
+
+</html>

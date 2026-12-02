@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+
+<html xmlns:th="http://www.thymeleaf.org">
+
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+
+	<title>Sign in · Challan Recovery Platform</title>
+
+	<link rel="stylesheet" th:href="@{/css/auth.css}">
+</head>
+
+<body class="auth">
+
+	<aside class="brand">
+
+		<div class="logo">
+			<span>LOGO</span>
+			<strong>Challan Recovery Platform</strong>
+		</div>
+
+		<div>
+
+			<h2>
+				Remind, redirect, recover.
+			</h2>
+
+			<p>
+				Reminder campaigns, data updates from the government portals,
+				and recovery reports for the traffic department, in one place.
+			</p>
+
+		</div>
+
+		<div class="note">
+			For authorised department and vendor staff only.
+			All activity is recorded in the audit log.
+		</div>
+
+	</aside>
+
+
+	<main class="panel">
+
+		<section class="box">
+
+			<h1>Sign in</h1>
+
+
+			<!-- Error message -->
+
+			<p class="err" th:if="${error}" th:text="${error}">
+			</p>
+
+
+			<!-- Logout message -->
+
+			<p class="ok" th:if="${param.logout}">
+				You have been signed out.
+			</p>
+
+
+			<!-- ==========================================
+         STEP 1 - EMAIL + PASSWORD
+         ========================================== -->
+
+			<form th:if="${stage == 'PASSWORD'}" method="post" th:action="@{/login}">
+
+				<label>
+					Official email
+
+					<input type="email" name="email" placeholder="name@department.gov.in" autocomplete="username"
+						required autofocus>
+				</label>
+
+
+				<label style="margin-top: 16px;">
+					Password
+
+					<input type="password" name="password" autocomplete="current-password" required>
+				</label>
+
+
+				<button type="submit" style="margin-top: 10px;">
+					Continue
+				</button>
+
+			</form>
+
+
+			<!-- ==========================================
+         STEP 2 - VERIFY EXISTING AUTHENTICATOR
+         ========================================== -->
+
+			<div th:if="${stage == 'VERIFY'}" class="box">
+
+				<h2>
+					Step 2 · Verification code
+				</h2>
+
+				<p class="muted">
+					Open Google Authenticator or Microsoft Authenticator
+					on your phone and enter the 6-digit code shown for
+					<b>Challan Recovery</b>. It changes every 30 seconds.
+				</p>
+
+
+				<form id="otpForm" class="otp-form" method="post" th:action="@{/login/2fa}">
+
+					<input type="hidden" name="code">
+
+
+					<div class="otp">
+
+						<input class="otp-box" maxlength="1" inputmode="numeric" autocomplete="one-time-code"
+							aria-label="Digit 1">
+
+						<input class="otp-box" maxlength="1" inputmode="numeric" aria-label="Digit 2">
+
+						<input class="otp-box" maxlength="1" inputmode="numeric" aria-label="Digit 3">
+
+						<input class="otp-box" maxlength="1" inputmode="numeric" aria-label="Digit 4">
+
+						<input class="otp-box" maxlength="1" inputmode="numeric" aria-label="Digit 5">
+
+						<input class="otp-box" maxlength="1" inputmode="numeric" aria-label="Digit 6">
+
+					</div>
+
+
+					<button type="submit">
+						Verify and sign in
+					</button>
+
+				</form>
+
+
+				<!-- Backup code -->
+
+				<form id="backupForm" class="hide" method="post" th:action="@{/login/2fa}">
+
+					<label>
+						Backup code
+
+						<input name="code" placeholder="XXXXX-XXXXX" autocomplete="off" maxlength="12">
+					</label>
+
+					<p class="muted">
+						Each backup code works once.
+					</p>
+
+					<button type="submit">
+						Verify and sign in
+					</button>
+
+				</form>
+
+
+				<a href="#" id="toggleBackup">
+					Use a backup code instead
+				</a>
+
+
+				<form method="post" th:action="@{/login/restart}">
+
+					<button type="submit" class="link">
+						Use a different account
+					</button>
+
+				</form>
+
+			</div>
+
+
+			<!-- ==========================================
+         FIRST TIME AUTHENTICATOR SETUP
+         ========================================== -->
+
+			<div th:if="${stage == 'SETUP'}" class="box">
+
+				<h2>
+					Set up your authenticator app
+				</h2>
+
+				<p class="muted">
+					Two-step verification is required for this system.
+				</p>
+
+
+				<ol>
+
+					<li>
+						Install <b>Google Authenticator</b> or
+						<b>Microsoft Authenticator</b> on your phone.
+					</li>
+
+					<li>
+						In the app, add an account and scan this QR code.
+					</li>
+
+					<li>
+						Enter the 6-digit code the app shows to finish.
+					</li>
+
+				</ol>
+
+
+				<div class="qr">
+
+					<img th:src="${qrDataUri}" width="240" height="240" alt="QR code for your authenticator app">
+
+				</div>
+
+
+				<p class="muted">
+					Can't scan? Choose "enter a setup key"
+					in the app and type:
+				</p>
+
+
+				<div class="key" th:text="${manualKey}">
+				</div>
+
+
+				<form class="otp-form" method="post" th:action="@{/login/setup}">
+
+					<input type="hidden" name="code">
+
+
+					<div class="otp">
+
+						<input class="otp-box" maxlength="1" inputmode="numeric" aria-label="Digit 1">
+
+						<input class="otp-box" maxlength="1" inputmode="numeric" aria-label="Digit 2">
+
+						<input class="otp-box" maxlength="1" inputmode="numeric" aria-label="Digit 3">
+
+						<input class="otp-box" maxlength="1" inputmode="numeric" aria-label="Digit 4">
+
+						<input class="otp-box" maxlength="1" inputmode="numeric" aria-label="Digit 5">
+
+						<input class="otp-box" maxlength="1" inputmode="numeric" aria-label="Digit 6">
+
+					</div>
+
+
+					<button type="submit">
+						Confirm and sign in
+					</button>
+
+				</form>
+
+
+				<form method="post" th:action="@{/login/restart}">
+
+					<button type="submit" class="link">
+						Cancel
+					</button>
+
+				</form>
+
+			</div>
+
+		</section>
+
+	</main>
+
+
+	<script th:src="@{/js/otp.js}"></script>
+
+</body>
+
+</html>

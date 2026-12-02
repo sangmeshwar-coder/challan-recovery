@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+
+<head>
+	<meta charset="utf-8">
+	<title>Admin</title>
+	<link rel="stylesheet" th:href="@{/css/admin.css}">
+	<link rel="stylesheet" th:href="@{/css/sidebar.css}">
+</head>
+
+<body class="app-shell">
+	<div th:replace="~{admin/fragments :: sidebar}"></div>
+	<main>
+		<h2>Welcome, <span th:text="${meName}"></span></h2>
+		<p>Role: <b th:text="${role}"></b></p>
+		<h3>What you can access</h3>
+		<ul>
+			<li th:each="p : ${perms}" th:text="${p.label}"></li>
+		</ul>
+	</main>
+</body>
+
+</html>
