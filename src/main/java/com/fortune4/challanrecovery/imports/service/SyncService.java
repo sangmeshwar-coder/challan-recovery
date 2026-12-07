@@ -61,7 +61,7 @@ public class SyncService {
 			run.finish(SyncRunStatus.SUCCESS, counts, null);
 		} catch (Exception e) {
 			log.error("Import failed for source {}", source, e);
-			run.finish(SyncRunStatus.FAILED, counts, e.getMessage());
+			run.finish(SyncRunStatus.FAILED, counts, ImportBatchSupport.errorMessage(e));
 		}
 		return runs.save(run);
 	}

@@ -36,7 +36,7 @@ public class Challan {
 	private String vehicleNo;
 
 	@Enumerated(EnumType.STRING)
-	@Column(name = "vehicle_type", nullable = false, length = 20)
+	@Column(name = "vehicle_type", length = 20)
 	private VehicleType vehicleType;
 
 	@Column(name = "offence_code", nullable = false, length = 20)

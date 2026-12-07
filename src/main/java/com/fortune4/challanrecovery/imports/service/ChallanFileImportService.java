@@ -1,10 +1,9 @@
 package com.fortune4.challanrecovery.imports.service;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.util.HexFormat;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.regex.Pattern;
 
 import org.springframework.http.HttpStatus;
@@ -13,6 +12,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import com.fortune4.challanrecovery.common.error.ApiException;
 import com.fortune4.challanrecovery.imports.entity.SyncRun;
+import com.fortune4.challanrecovery.imports.service.ImportBatchSupport.StagedFile;
 
 @Service
 public class ChallanFileImportService {
@@ -21,13 +21,34 @@ public class ChallanFileImportService {
 
 	private final ChallanCsvParser parser;
 	private final ChallanImportService importService;
+	private final SyncJobQueue jobQueue;
 
-	public ChallanFileImportService(ChallanCsvParser parser, ChallanImportService importService) {
+	public ChallanFileImportService(ChallanCsvParser parser, ChallanImportService importService,
+			SyncJobQueue jobQueue) {
 		this.parser = parser;
 		this.importService = importService;
+		this.jobQueue = jobQueue;
 	}
 
 	public SyncRun importFile(String source, MultipartFile csv, MultipartFile checksum) throws IOException {
+		Path tempFile = validateAndStageFile(source, csv, checksum);
+		SyncRun run = importService.startRun(source);
+		return importService.executeFileRun(run.getId(), source, tempFile);
+	}
+
+	public SyncRun enqueueFileImport(String source, MultipartFile csv, MultipartFile checksum) throws IOException {
+		Path tempFile = validateAndStageFile(source, csv, checksum);
+		try {
+			SyncRun run = importService.startRun(source);
+			jobQueue.enqueueFileImport(run.getId(), source, tempFile);
+			return run;
+		} catch (RuntimeException e) {
+			Files.deleteIfExists(tempFile);
+			throw e;
+		}
+	}
+
+	private Path validateAndStageFile(String source, MultipartFile csv, MultipartFile checksum) throws IOException {
 		String name = csv.getOriginalFilename() == null ? "" : csv.getOriginalFilename();
 		if (!NAME.matcher(name).matches()) {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED",
@@ -37,33 +58,24 @@ public class ChallanFileImportService {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Unknown source: " + source);
 		}
 
-		byte[] bytes = csv.getBytes();
-		ChallanCsvParser.Result result;
+		StagedFile staged = ImportBatchSupport.stageAndVerifyChecksum(csv, checksum, "challan-upload-", ".csv");
 		try {
-			result = parser.parse(new ByteArrayInputStream(bytes));
-		} catch (IllegalArgumentException e) {
-			throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", e.getMessage());
-		}
-
-		if (checksum != null && !checksum.isEmpty()) {
-			// .sha256 content: "<hash>" or "<hash> <rowcount>"
-			String[] p = new String(checksum.getBytes(), StandardCharsets.UTF_8).trim().split("\\s+");
-			if (!p[0].equalsIgnoreCase(HexFormat.of().formatHex(sha256(bytes)))) {
-				throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "File checksum mismatch");
+			long totalRows;
+			try (InputStream in = Files.newInputStream(staged.path())) {
+				totalRows = parser.validateHeadersAndCount(in);
+			} catch (IllegalArgumentException e) {
+				throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", e.getMessage());
 			}
-			if (p.length > 1 && p[1].matches("\\d+") && Long.parseLong(p[1]) != result.total()) {
+
+			if (staged.expectedRowCount() != null && staged.expectedRowCount() != totalRows) {
 				throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED",
-						"Row count mismatch: file has " + result.total() + ", checksum says " + p[1]);
+						"Row count mismatch: file has " + totalRows + ", checksum says " + staged.expectedRowCount());
 			}
-		}
-		return importService.runFile(source, result);
-	}
 
-	private static byte[] sha256(byte[] b) {
-		try {
-			return MessageDigest.getInstance("SHA-256").digest(b);
-		} catch (Exception e) {
-			throw new IllegalStateException(e);
+			return staged.path();
+		} catch (RuntimeException | IOException e) {
+			Files.deleteIfExists(staged.path());
+			throw e;
 		}
 	}
 }

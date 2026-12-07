@@ -14,9 +14,6 @@ public class GlobalExceptionHandler {
 
 	@ExceptionHandler(ApiException.class)
 	public ResponseEntity<ApiError> handle(ApiException e, HttpServletRequest request) {
-		// String requestId = request.getHeader("X-Request-Id");
-		// if (requestId == null || requestId.isBlank()) requestId =
-		// UUID.randomUUID().toString();
 
 		String requestId = RequestIds.resolve(request);
 		return ResponseEntity.status(e.getStatus()).header("X-Request-Id", requestId)

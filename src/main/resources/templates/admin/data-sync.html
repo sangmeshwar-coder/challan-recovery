@@ -19,7 +19,13 @@
 
 		<div class="ua-head">
 			<h1>Data sync</h1>
-			<button type="button" class="ua-btn primary" id="openUpload">Upload challan file</button>
+			<div class="ua-tools">
+				<form method="post" th:action="@{/admin/data-sync/payments/run}" style="display:inline">
+					<button type="submit" class="ua-btn">Run payments API</button>
+				</form>
+				<button type="button" class="ua-btn primary" id="openPaymentUpload">Import payment Excel / CSV</button>
+				<button type="button" class="ua-btn" id="openUpload">Upload challan file</button>
+			</div>
 		</div>
 
 		<p class="ua-alert" th:if="${error}" th:text="${error}"></p>
@@ -52,15 +58,25 @@
 						</tbody>
 					</table>
 				</div>
-				<p class="ua-legend">Run now pulls from the portal API. Use Upload challan file when the portal can only supply a CSV.</p>
+				<p class="ua-legend">Run now queues an async pull from the portal API. Use Import payment Excel / CSV or Upload challan file for file imports.</p>
 			</section>
 
 		</div>
 
-		<!-- Recent runs -->
+		<!-- Sync history -->
 		<section class="ua-card">
 			<div class="ua-card-head">
-				<h2>Recent runs</h2>
+				<h2>Sync history</h2>
+				<div class="ua-tools">
+					<select id="sourceFilter" class="ua-select">
+						<option value="" th:selected="${selectedSource == null}">All sources</option>
+						<option value="echallan" th:selected="${selectedSource == 'echallan'}">echallan</option>
+						<option value="state_portal" th:selected="${selectedSource == 'state_portal'}">state_portal</option>
+						<option value="payments" th:selected="${selectedSource == 'payments'}">payments</option>
+					</select>
+					<span class="ua-hint" id="pollNote" hidden>Updating live…</span>
+					<button type="button" class="ua-btn small" id="refreshRuns">Refresh</button>
+				</div>
 			</div>
 			<div class="ua-scroll">
 				<table class="ua-table">
@@ -68,32 +84,55 @@
 						<tr>
 							<th>Run</th>
 							<th>Source</th>
+							<th>Type</th>
 							<th>Started</th>
+							<th>Finished</th>
+							<th>Duration</th>
 							<th>Status</th>
+							<th>Received</th>
+							<th>Inserted</th>
+							<th>Updated</th>
+							<th>Unchanged</th>
+							<th>Rejected</th>
+							<th>Error</th>
 						</tr>
 					</thead>
-					<tbody>
-						<tr th:each="r : ${runs}">
-							<td th:text="'#' + ${r.id}">#1</td>
+					<tbody id="runsBody">
+						<tr th:each="r : ${runs}" th:attr="data-status=${r.status.name()}">
+							<td th:text="'#' + ${r.runId}">#1</td>
 							<td th:text="${r.source}">source</td>
-							<td th:text="${r.startedAt}">time</td>
+							<td th:text="${r.jobType}">API</td>
+							<td class="ua-mono" th:text="${r.startedAt != null ? #temporals.format(r.startedAt, 'dd MMM yyyy, HH:mm:ss') : '—'}">time</td>
+							<td class="ua-mono" th:text="${r.finishedAt != null ? #temporals.format(r.finishedAt, 'dd MMM yyyy, HH:mm:ss') : '—'}">—</td>
+							<td th:text="${r.duration}">—</td>
 							<td>
 								<span class="ua-st"
 									th:classappend="${r.status.name() == 'SUCCESS'} ? 'active' : (${r.status.name() == 'FAILED'} ? 'off' : 'warn')"
 									th:text="${r.status}">SUCCESS</span>
 							</td>
+							<td th:text="${r.recordsReceived}">0</td>
+							<td th:text="${r.recordsInserted}">0</td>
+							<td th:text="${r.recordsUpdated}">0</td>
+							<td th:text="${r.recordsUnchanged}">0</td>
+							<td>
+								<button th:if="${r.recordsRejected > 0}" type="button" class="ua-btn small"
+									th:attr="data-rejects=${r.runId}" th:text="${r.recordsRejected} + ' (View)'">0</button>
+								<span th:if="${r.recordsRejected == 0}">0</span>
+							</td>
+							<td class="ua-detail" th:text="${r.errorMessage != null ? r.errorMessage : '—'}">—</td>
 						</tr>
 						<tr th:if="${#lists.isEmpty(runs)}">
-							<td colspan="4" class="ua-empty">No runs yet.</td>
+							<td colspan="13" class="ua-empty">No runs yet.</td>
 						</tr>
 					</tbody>
 				</table>
 			</div>
+			<p class="ua-foot">Showing up to the latest 50 sync runs (IST). Click Rejected counts above 0 to inspect row errors.</p>
 		</section>
 
 	</main>
 
-	<!-- Upload dialog -->
+	<!-- Challan upload dialog -->
 	<dialog id="uploadDialog" class="ua-dialog">
 		<form class="ua-form" method="post" th:action="@{/admin/data-sync/upload}" enctype="multipart/form-data">
 			<h2>Upload pending challans (CSV)</h2>
@@ -117,10 +156,259 @@
 		</form>
 	</dialog>
 
-	<script>
-		const dlg = document.getElementById('uploadDialog');
-		document.getElementById('openUpload').addEventListener('click', () => dlg.showModal());
-		document.getElementById('closeUpload').addEventListener('click', () => dlg.close());
+	<!-- Payment Excel / CSV upload dialog -->
+	<dialog id="paymentUploadDialog" class="ua-dialog">
+		<form class="ua-form" method="post" th:action="@{/admin/data-sync/upload-payments}" enctype="multipart/form-data">
+			<h2>Import payment Excel / CSV</h2>
+			<label>Payment file (.xlsx or .csv)
+				<input type="file" name="file" accept=".xlsx,.csv" required>
+			</label>
+			<label>Checksum file (optional)
+				<input type="file" name="checksum" accept=".sha256">
+			</label>
+			<p class="ua-hint">Required columns: challan_no, payment_status (SUCCESS/REVERSED/REFUNDED), amount_paise (or amount in ₹), paid_at, payment_channel (POS/WEBSITE/APP/COURT/OTHER), receipt_ref. Optional: pos_terminal_id, location_code, updated_at.</p>
+			<div class="ua-actions">
+				<button type="button" class="ua-btn" id="closePaymentUpload">Cancel</button>
+				<button type="submit" class="ua-btn primary">Import payments</button>
+			</div>
+		</form>
+	</dialog>
+
+	<!-- Rejected records dialog -->
+	<dialog id="rejectsDialog" class="ua-dialog" style="width:min(760px,95vw)">
+		<div class="ua-form">
+			<h2 id="rejectsTitle">Rejected records</h2>
+			<div class="ua-scroll" style="max-height:55vh">
+				<table class="ua-table">
+					<thead>
+						<tr>
+							<th>Challan no</th>
+							<th>Reason</th>
+							<th>Detail</th>
+						</tr>
+					</thead>
+					<tbody id="rejectsBody"></tbody>
+				</table>
+			</div>
+			<p class="ua-hint">Showing up to the first 200 rejected records for this run.</p>
+			<div class="ua-actions">
+				<button type="button" class="ua-btn" id="closeRejects">Close</button>
+			</div>
+		</div>
+	</dialog>
+
+	<script th:inline="javascript">
+		(function () {
+			const challanDlg = document.getElementById('uploadDialog');
+			
+			// Lock a dialog form while its upload is in progress
+			document.querySelectorAll('dialog.ua-dialog form[enctype="multipart/form-data"]').forEach(form => {
+			    const dlg = form.closest('dialog');
+			    const submitBtn = form.querySelector('button[type="submit"]');
+			    const cancelBtn = form.querySelector('button[type="button"]');
+			    let busy = false;
+
+			    form.addEventListener('submit', (e) => {
+			        if (busy) { e.preventDefault(); return; }      // blocks double submit
+			        busy = true;
+			        submitBtn.disabled = true;
+			        submitBtn.innerHTML = '<span class="ua-spin"></span> Uploading… please wait';
+			        if (cancelBtn) cancelBtn.disabled = true;
+			        form.querySelectorAll('input, select').forEach(el => el.readOnly = true);
+			        form.querySelectorAll('select, input[type=file]').forEach(el => el.style.pointerEvents = 'none');
+			    });
+
+			    // Esc key shouldn't close the dialog mid-upload
+			    dlg.addEventListener('cancel', (e) => { if (busy) e.preventDefault(); });
+			});
+
+			// If the user comes back via the browser Back button, reset the buttons
+			window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
+			
+			document.getElementById('openUpload').addEventListener('click', () => challanDlg.showModal());
+			document.getElementById('closeUpload').addEventListener('click', () => challanDlg.close());
+
+			const payDlg = document.getElementById('paymentUploadDialog');
+			document.getElementById('openPaymentUpload').addEventListener('click', () => payDlg.showModal());
+			document.getElementById('closePaymentUpload').addEventListener('click', () => payDlg.close());
+
+			const rejectsDlg = document.getElementById('rejectsDialog');
+			const rejectsTitle = document.getElementById('rejectsTitle');
+			const rejectsBody = document.getElementById('rejectsBody');
+			document.getElementById('closeRejects').addEventListener('click', () => rejectsDlg.close());
+
+			const baseRunsUrl = /*[[@{/admin/data-sync/runs}]]*/ '/admin/data-sync/runs';
+			const sourceFilter = document.getElementById('sourceFilter');
+			const tbody = document.getElementById('runsBody');
+			const refreshBtn = document.getElementById('refreshRuns');
+			const pollNote = document.getElementById('pollNote');
+			let pollTimer = null;
+
+			function hasRunningRows() {
+				return !!tbody.querySelector('tr[data-status="RUNNING"]');
+			}
+
+			function fmtTime(iso) {
+				if (!iso) return '—';
+				const d = new Date(iso);
+				if (Number.isNaN(d.getTime())) return iso;
+				return d.toLocaleString('en-GB', {
+					timeZone: 'Asia/Kolkata',
+					day: '2-digit',
+					month: 'short',
+					year: 'numeric',
+					hour: '2-digit',
+					minute: '2-digit',
+					second: '2-digit',
+					hour12: false
+				});
+			}
+
+			function statusClass(status) {
+				if (status === 'SUCCESS') return 'active';
+				if (status === 'FAILED') return 'off';
+				return 'warn';
+			}
+
+			function cell(text, cls) {
+				const td = document.createElement('td');
+				if (cls) td.className = cls;
+				td.textContent = text;
+				return td;
+			}
+
+			async function showRejects(runId) {
+				rejectsTitle.textContent = 'Rejected records · Run #' + runId;
+				rejectsBody.innerHTML = '<tr><td colspan="3" class="ua-empty">Loading…</td></tr>';
+				rejectsDlg.showModal();
+				try {
+					const res = await fetch(baseRunsUrl + '/' + encodeURIComponent(runId) + '/rejects', {
+						headers: { 'Accept': 'application/json' },
+						credentials: 'same-origin'
+					});
+					const items = res.ok ? await res.json() : [];
+					rejectsBody.innerHTML = '';
+					if (!Array.isArray(items) || items.length === 0) {
+						rejectsBody.innerHTML = '<tr><td colspan="3" class="ua-empty">No rejected records found.</td></tr>';
+						return;
+					}
+					for (const item of items) {
+						const tr = document.createElement('tr');
+						tr.appendChild(cell(item.challan_no || '—', 'ua-mono'));
+						tr.appendChild(cell(item.reason_code || ''));
+						tr.appendChild(cell(item.reason_detail || '—', 'ua-detail'));
+						rejectsBody.appendChild(tr);
+					}
+				} catch (e) {
+					rejectsBody.innerHTML = '<tr><td colspan="3" class="ua-empty">Could not load rejected records.</td></tr>';
+				}
+			}
+
+			function renderRuns(list) {
+				tbody.innerHTML = '';
+				if (!Array.isArray(list) || list.length === 0) {
+					const tr = document.createElement('tr');
+					const td = cell('No runs yet.', 'ua-empty');
+					td.colSpan = 13;
+					tr.appendChild(td);
+					tbody.appendChild(tr);
+					return false;
+				}
+				let anyRunning = false;
+				for (const r of list) {
+					if (r.status === 'RUNNING') anyRunning = true;
+					const tr = document.createElement('tr');
+					tr.dataset.status = r.status || '';
+					tr.appendChild(cell('#' + r.run_id));
+					tr.appendChild(cell(r.source || ''));
+					tr.appendChild(cell(r.job_type || 'API'));
+					tr.appendChild(cell(fmtTime(r.started_at), 'ua-mono'));
+					tr.appendChild(cell(fmtTime(r.finished_at), 'ua-mono'));
+					tr.appendChild(cell(r.duration || '—'));
+
+					const statusTd = document.createElement('td');
+					const span = document.createElement('span');
+					span.className = 'ua-st ' + statusClass(r.status);
+					span.textContent = r.status || '';
+					statusTd.appendChild(span);
+					tr.appendChild(statusTd);
+
+					tr.appendChild(cell(String(r.records_received ?? 0)));
+					tr.appendChild(cell(String(r.records_inserted ?? 0)));
+					tr.appendChild(cell(String(r.records_updated ?? 0)));
+					tr.appendChild(cell(String(r.records_unchanged ?? 0)));
+
+					const rejTd = document.createElement('td');
+					const rejCount = r.records_rejected ?? 0;
+					if (rejCount > 0) {
+						const btn = document.createElement('button');
+						btn.type = 'button';
+						btn.className = 'ua-btn small';
+						btn.dataset.rejects = String(r.run_id);
+						btn.textContent = rejCount + ' (View)';
+						rejTd.appendChild(btn);
+					} else {
+						rejTd.textContent = '0';
+					}
+					tr.appendChild(rejTd);
+
+					tr.appendChild(cell(r.error_message || '—', 'ua-detail'));
+					tbody.appendChild(tr);
+				}
+				return anyRunning;
+			}
+
+			async function refresh() {
+				try {
+					const src = sourceFilter.value;
+					const url = src ? baseRunsUrl + '?source=' + encodeURIComponent(src) : baseRunsUrl;
+					const res = await fetch(url, {
+						headers: { 'Accept': 'application/json' },
+						credentials: 'same-origin'
+					});
+					const ct = res.headers.get('content-type') || '';
+					if (!res.ok || !ct.includes('application/json')) {
+						stopPolling();
+						return;
+					}
+					const data = await res.json();
+					const anyRunning = renderRuns(data);
+					if (anyRunning) {
+						startPolling();
+					} else {
+						stopPolling();
+					}
+				} catch (e) {
+					// keep existing table on transient network error
+				}
+			}
+
+			function startPolling() {
+				pollNote.hidden = false;
+				if (!pollTimer) {
+					pollTimer = setInterval(refresh, 2000);
+				}
+			}
+
+			function stopPolling() {
+				pollNote.hidden = true;
+				if (pollTimer) {
+					clearInterval(pollTimer);
+					pollTimer = null;
+				}
+			}
+
+			tbody.addEventListener('click', (e) => {
+				const btn = e.target.closest('[data-rejects]');
+				if (btn) showRejects(btn.dataset.rejects);
+			});
+
+			sourceFilter.addEventListener('change', refresh);
+			refreshBtn.addEventListener('click', refresh);
+			if (hasRunningRows()) {
+				startPolling();
+			}
+		})();
 	</script>
 </body>
 

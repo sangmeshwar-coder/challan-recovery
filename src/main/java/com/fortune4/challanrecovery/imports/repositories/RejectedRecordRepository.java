@@ -9,4 +9,5 @@ import com.fortune4.challanrecovery.imports.entity.RejectedRecord;
 public interface RejectedRecordRepository extends JpaRepository<RejectedRecord, Long> {
 	List<RejectedRecord> findBySyncRunId(Long syncRunId);
 
+	List<RejectedRecord> findTop200BySyncRunIdOrderByIdAsc(Long syncRunId);
 }

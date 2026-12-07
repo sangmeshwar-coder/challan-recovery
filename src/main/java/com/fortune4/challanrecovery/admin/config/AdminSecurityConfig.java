@@ -12,11 +12,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.DelegatingPasswordEncoder;
 
-/**
- * Browser (session + CSRF) security for the admin panel. Login (password, then
- * authenticator code) is done by LoginController, and a session is created only
- * after BOTH steps pass. Your OAuth chains for /v1/** are untouched.
- */
 @Configuration
 @EnableWebSecurity
 public class AdminSecurityConfig {
@@ -40,14 +35,8 @@ public class AdminSecurityConfig {
 		DelegatingPasswordEncoder encoder = (DelegatingPasswordEncoder) PasswordEncoderFactories
 				.createDelegatingPasswordEncoder();
 
-		// Support existing BCrypt hashes without a {bcrypt} prefix
 		encoder.setDefaultPasswordEncoderForMatches(new BCryptPasswordEncoder());
 
 		return encoder;
 	}
-
-//    @Bean
-//    public PasswordEncoder passwordEncoder() {
-//        return new BCryptPasswordEncoder();
-//    }
 }

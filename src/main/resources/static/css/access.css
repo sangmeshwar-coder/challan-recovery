@@ -90,6 +90,13 @@
 .ua-audit th:nth-child(1),.ua-audit td:nth-child(1){white-space:nowrap}
 .ua-foot{padding:10px 16px 14px;font-size:12px}
 
+.ua-spin {
+  display: inline-block; width: 14px; height: 14px; margin-right: 6px;
+  border: 2px solid rgba(255,255,255,.4); border-top-color: #fff;
+  border-radius: 50%; animation: ua-rot .7s linear infinite; vertical-align: -2px;
+}
+@keyframes ua-rot { to { transform: rotate(360deg); } }
+
 @media (max-width:1300px){.ua-grid{grid-template-columns:1fr}}
 
 @media (max-width:1150px){.ua-grid{grid-template-columns:1fr}}

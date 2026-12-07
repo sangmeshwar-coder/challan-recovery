@@ -57,18 +57,28 @@ public class SyncRun {
 	
 	@Column(name = "error_message", length = 1000)
 	private String errorMessage;
+
+	@Column(name = "last_cursor", length = 500)
+	private String lastCursor;
+
+	@Column(name = "updated_at", nullable = false)
+	private Instant updatedAt;
 	
 	public static SyncRun start(String source) {
         SyncRun r = new SyncRun();
         r.source = source;
         r.status = SyncRunStatus.RUNNING;
-        r.startedAt = Instant.now();
+        Instant now = Instant.now();
+        r.startedAt = now;
+        r.updatedAt = now;
         return r;
     }
 
     public void finish(SyncRunStatus status, ImportCounts c, String error) {
         this.status = status;
-        this.finishedAt = Instant.now();
+        Instant now = Instant.now();
+        this.finishedAt = now;
+        this.updatedAt = now;
         this.recordsReceived = c.received;
         this.recordsInserted = c.inserted;
         this.recordsUpdated = c.updated;
