@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
+import com.fortune4.challanrecovery.challan.repository.ChallanRepository;
 import com.fortune4.challanrecovery.imports.dto.SyncRunResponse;
 import com.fortune4.challanrecovery.imports.entity.RejectedRecord;
 import com.fortune4.challanrecovery.imports.enums.SyncRunStatus;
@@ -29,36 +30,49 @@ import com.fortune4.challanrecovery.imports.service.ChallanFileImportService;
 import com.fortune4.challanrecovery.imports.service.PaymentFileImportService;
 import com.fortune4.challanrecovery.imports.service.SyncJobQueue;
 import com.fortune4.challanrecovery.imports.service.SyncService;
+import com.fortune4.challanrecovery.imports.service.UserFileImportService;
 
 @Controller
 @RequestMapping("/admin/data-sync")
 public class ChallanUploadController {
 
 	private static final ZoneId IST = ZoneId.of("Asia/Kolkata");
-	private static final Set<String> VALID_SOURCES = Set.of("echallan", "state_portal", "payments");
+	private static final Set<String> VALID_SOURCES = Set.of("echallan", "state_portal", "payments", "users");
 
 	public record AdminRunHistoryItem(Long runId, String source, String jobType, SyncRunStatus status,
 			OffsetDateTime startedAt, OffsetDateTime finishedAt, String duration, int recordsReceived,
 			int recordsInserted, int recordsUpdated, int recordsUnchanged, int recordsRejected, String errorMessage) {
 	}
 
+	public record PaymentChallanRow(String challanNo, String vehicleNo, String status, long amountPaise) {
+	}
+
+	public record PaymentRunSummary(Long runId, long challansMarkedPaid, long challansReopened,
+			List<PaymentChallanRow> sampleChallans) {
+	}
+
 	private final ChallanFileImportService fileService;
 	private final PaymentFileImportService paymentFileService;
+	private final UserFileImportService userFileService;
 	private final SyncService syncService;
 	private final RejectedRecordRepository rejects;
 	private final SyncJobQueue jobQueue;
 	private final JdbcTemplate jdbc;
 	private final SyncRunRepository syncRuns;
+	private final ChallanRepository challans;
 
 	public ChallanUploadController(ChallanFileImportService fileService, PaymentFileImportService paymentFileService,
-			SyncService syncService, RejectedRecordRepository rejects, SyncJobQueue jobQueue, JdbcTemplate jdbc, SyncRunRepository syncRuns) {
+			UserFileImportService userFileService, SyncService syncService, RejectedRecordRepository rejects,
+			SyncJobQueue jobQueue, JdbcTemplate jdbc, SyncRunRepository syncRuns, ChallanRepository challans) {
 		this.fileService = fileService;
 		this.paymentFileService = paymentFileService;
+		this.userFileService = userFileService;
 		this.syncService = syncService;
 		this.rejects = rejects;
 		this.jobQueue = jobQueue;
 		this.jdbc = jdbc;
 		this.syncRuns = syncRuns;
+		this.challans = challans;
 	}
 
 	@GetMapping
@@ -86,6 +100,22 @@ public class ChallanUploadController {
 	@ResponseBody
 	public List<RejectedRecord> runRejects(@PathVariable Long runId) {
 		return rejects.findTop200BySyncRunIdOrderByIdAsc(runId);
+	}
+
+	@GetMapping("/runs/{runId}/payment-summary")
+	@ResponseBody
+	public PaymentRunSummary paymentRunSummary(@PathVariable Long runId) {
+		var run = syncService.getRun("payments", runId);
+		Instant start = run.getStartedAt();
+		Instant end = run.getFinishedAt() != null ? run.getFinishedAt() : Instant.now();
+
+		long paidCount = challans.countPaidChallansUpdatedBetween(start, end);
+		long reopenedCount = challans.countReopenedChallansUpdatedBetween(start, end);
+		List<PaymentChallanRow> samples = challans.findPaymentImpactedChallansBetween(start, end).stream()
+				.map(p -> new PaymentChallanRow(p.getChallanNo(), p.getVehicleNo(), p.getStatus(), p.getAmountPaise()))
+				.toList();
+
+		return new PaymentRunSummary(runId, paidCount, reopenedCount, samples);
 	}
 
 	@PostMapping("/{source}/run")
@@ -131,6 +161,23 @@ public class ChallanUploadController {
 			var run = paymentFileService.enqueueFileImport(file, checksum);
 			ra.addFlashAttribute("ok",
 					"Payment file queued for import. Run #" + run.getId() + " started for payments.");
+		} catch (Exception e) {
+			ra.addFlashAttribute("error", e.getMessage());
+		}
+		return "redirect:/admin/data-sync";
+	}
+
+	@PostMapping("/upload-users")
+	public String uploadUsers(@RequestParam("file") MultipartFile file,
+			@RequestParam(value = "checksum", required = false) MultipartFile checksum, RedirectAttributes ra) {
+		try {
+			if (syncRuns.existsBySourceAndStatus("users", SyncRunStatus.RUNNING)) {
+				ra.addFlashAttribute("error", "An import for users is already running.");
+				return "redirect:/admin/data-sync";
+			}
+			var run = userFileService.enqueueFileImport(file, checksum);
+			ra.addFlashAttribute("ok",
+					"Users file queued for import. Run #" + run.getId() + " started for users.");
 		} catch (Exception e) {
 			ra.addFlashAttribute("error", e.getMessage());
 		}

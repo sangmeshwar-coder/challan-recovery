@@ -24,6 +24,7 @@
 					<button type="submit" class="ua-btn">Run payments API</button>
 				</form>
 				<button type="button" class="ua-btn primary" id="openPaymentUpload">Import payment Excel / CSV</button>
+				<button type="button" class="ua-btn" id="openUsersUpload">Import users CSV</button>
 				<button type="button" class="ua-btn" id="openUpload">Upload challan file</button>
 			</div>
 		</div>
@@ -73,6 +74,7 @@
 						<option value="echallan" th:selected="${selectedSource == 'echallan'}">echallan</option>
 						<option value="state_portal" th:selected="${selectedSource == 'state_portal'}">state_portal</option>
 						<option value="payments" th:selected="${selectedSource == 'payments'}">payments</option>
+						<option value="users" th:selected="${selectedSource == 'users'}">users</option>
 					</select>
 					<span class="ua-hint" id="pollNote" hidden>Updating live…</span>
 					<button type="button" class="ua-btn small" id="refreshRuns">Refresh</button>
@@ -119,7 +121,12 @@
 									th:attr="data-rejects=${r.runId}" th:text="${r.recordsRejected} + ' (View)'">0</button>
 								<span th:if="${r.recordsRejected == 0}">0</span>
 							</td>
-							<td class="ua-detail" th:text="${r.errorMessage != null ? r.errorMessage : '—'}">—</td>
+							<td class="ua-detail">
+								<span th:if="${r.errorMessage != null}" th:text="${r.errorMessage}">—</span>
+								<button th:if="${r.source == 'payments' and r.status.name() == 'SUCCESS'}" type="button"
+									class="ua-btn small" th:attr="data-payment-summary=${r.runId}">Challan impact</button>
+								<span th:if="${r.errorMessage == null and !(r.source == 'payments' and r.status.name() == 'SUCCESS')}">—</span>
+							</td>
 						</tr>
 						<tr th:if="${#lists.isEmpty(runs)}">
 							<td colspan="13" class="ua-empty">No runs yet.</td>
@@ -174,6 +181,24 @@
 		</form>
 	</dialog>
 
+	<!-- Users CSV upload dialog -->
+	<dialog id="usersUploadDialog" class="ua-dialog">
+		<form class="ua-form" method="post" th:action="@{/admin/data-sync/upload-users}" enctype="multipart/form-data">
+			<h2>Import users CSV</h2>
+			<label>Users file (.csv)
+				<input type="file" name="file" accept=".csv" required>
+			</label>
+			<label>Checksum file (optional)
+				<input type="file" name="checksum" accept=".sha256">
+			</label>
+			<p class="ua-hint">One row per user-vehicle pair. Required columns: user_id, vehicle_no. Optional: owner_name, mobile, mobile_valid, language, whatsapp_capable, dnd_registered, opted_out, holdout_group, division, vehicle_type.</p>
+			<div class="ua-actions">
+				<button type="button" class="ua-btn" id="closeUsersUpload">Cancel</button>
+				<button type="submit" class="ua-btn primary">Import users</button>
+			</div>
+		</form>
+	</dialog>
+
 	<!-- Rejected records dialog -->
 	<dialog id="rejectsDialog" class="ua-dialog" style="width:min(760px,95vw)">
 		<div class="ua-form">
@@ -193,6 +218,31 @@
 			<p class="ua-hint">Showing up to the first 200 rejected records for this run.</p>
 			<div class="ua-actions">
 				<button type="button" class="ua-btn" id="closeRejects">Close</button>
+			</div>
+		</div>
+	</dialog>
+
+	<!-- Payment challan impact dialog -->
+	<dialog id="paymentSummaryDialog" class="ua-dialog" style="width:min(760px,95vw)">
+		<div class="ua-form">
+			<h2 id="paymentSummaryTitle">Challan impact</h2>
+			<p class="ua-hint" id="paymentSummaryStats">Loading…</p>
+			<div class="ua-scroll" style="max-height:50vh">
+				<table class="ua-table">
+					<thead>
+						<tr>
+							<th>Challan no</th>
+							<th>Vehicle no</th>
+							<th>Status</th>
+							<th>Amount (₹)</th>
+						</tr>
+					</thead>
+					<tbody id="paymentSummaryBody"></tbody>
+				</table>
+			</div>
+			<p class="ua-hint">Showing up to 50 challans updated during this payment run window.</p>
+			<div class="ua-actions">
+				<button type="button" class="ua-btn" id="closePaymentSummary">Close</button>
 			</div>
 		</div>
 	</dialog>
@@ -232,10 +282,20 @@
 			document.getElementById('openPaymentUpload').addEventListener('click', () => payDlg.showModal());
 			document.getElementById('closePaymentUpload').addEventListener('click', () => payDlg.close());
 
+			const usersDlg = document.getElementById('usersUploadDialog');
+			document.getElementById('openUsersUpload').addEventListener('click', () => usersDlg.showModal());
+			document.getElementById('closeUsersUpload').addEventListener('click', () => usersDlg.close());
+
 			const rejectsDlg = document.getElementById('rejectsDialog');
 			const rejectsTitle = document.getElementById('rejectsTitle');
 			const rejectsBody = document.getElementById('rejectsBody');
 			document.getElementById('closeRejects').addEventListener('click', () => rejectsDlg.close());
+
+			const paySumDlg = document.getElementById('paymentSummaryDialog');
+			const paySumTitle = document.getElementById('paymentSummaryTitle');
+			const paySumStats = document.getElementById('paymentSummaryStats');
+			const paySumBody = document.getElementById('paymentSummaryBody');
+			document.getElementById('closePaymentSummary').addEventListener('click', () => paySumDlg.close());
 
 			const baseRunsUrl = /*[[@{/admin/data-sync/runs}]]*/ '/admin/data-sync/runs';
 			const sourceFilter = document.getElementById('sourceFilter');
@@ -304,6 +364,40 @@
 				}
 			}
 
+			async function showPaymentSummary(runId) {
+				paySumTitle.textContent = 'Challan impact · Run #' + runId;
+				paySumStats.textContent = 'Loading…';
+				paySumBody.innerHTML = '<tr><td colspan="4" class="ua-empty">Loading…</td></tr>';
+				paySumDlg.showModal();
+				try {
+					const res = await fetch(baseRunsUrl + '/' + encodeURIComponent(runId) + '/payment-summary', {
+						headers: { 'Accept': 'application/json' },
+						credentials: 'same-origin'
+					});
+					if (!res.ok) throw new Error('HTTP ' + res.status);
+					const data = await res.json();
+					paySumStats.textContent = 'Challans marked PAID: ' + (data.challans_marked_paid ?? 0)
+							+ ' · Challans reopened PENDING: ' + (data.challans_reopened ?? 0);
+					paySumBody.innerHTML = '';
+					const rows = data.sample_challans || [];
+					if (rows.length === 0) {
+						paySumBody.innerHTML = '<tr><td colspan="4" class="ua-empty">No challans updated in this run window.</td></tr>';
+						return;
+					}
+					for (const item of rows) {
+						const tr = document.createElement('tr');
+						tr.appendChild(cell(item.challan_no || '—', 'ua-mono'));
+						tr.appendChild(cell(item.vehicle_no || '—', 'ua-mono'));
+						tr.appendChild(cell(item.status || '—'));
+						tr.appendChild(cell(item.amount_paise != null ? (item.amount_paise / 100).toFixed(2) : '—'));
+						paySumBody.appendChild(tr);
+					}
+				} catch (e) {
+					paySumStats.textContent = 'Could not load challan impact.';
+					paySumBody.innerHTML = '<tr><td colspan="4" class="ua-empty">Error loading data.</td></tr>';
+				}
+			}
+
 			function renderRuns(list) {
 				tbody.innerHTML = '';
 				if (!Array.isArray(list) || list.length === 0) {
@@ -353,6 +447,16 @@
 					tr.appendChild(rejTd);
 
 					tr.appendChild(cell(r.error_message || '—', 'ua-detail'));
+					if (r.source === 'payments' && r.status === 'SUCCESS') {
+						const detailTd = tr.lastElementChild;
+						if (!r.error_message) detailTd.textContent = '';
+						const impactBtn = document.createElement('button');
+						impactBtn.type = 'button';
+						impactBtn.className = 'ua-btn small';
+						impactBtn.dataset.paymentSummary = String(r.run_id);
+						impactBtn.textContent = 'Challan impact';
+						detailTd.appendChild(impactBtn);
+					}
 					tbody.appendChild(tr);
 				}
 				return anyRunning;
@@ -401,6 +505,8 @@
 			tbody.addEventListener('click', (e) => {
 				const btn = e.target.closest('[data-rejects]');
 				if (btn) showRejects(btn.dataset.rejects);
+				const sumBtn = e.target.closest('[data-payment-summary]');
+				if (sumBtn) showPaymentSummary(sumBtn.dataset.paymentSummary);
 			});
 
 			sourceFilter.addEventListener('change', refresh);

@@ -32,16 +32,18 @@ public class SyncJobQueue {
 	private final SyncService syncService;
 	private final ChallanImportService importService;
 	private final PaymentImportService paymentImportService;
+	private final UserImportService userImportService;
 	private final JdbcTemplate jdbc;
 	private final TransactionTemplate tx;
 	private final TaskExecutor executor;
 
 	public SyncJobQueue(SyncService syncService, ChallanImportService importService,
-			PaymentImportService paymentImportService, JdbcTemplate jdbc, TransactionTemplate tx,
-			@Qualifier("applicationTaskExecutor") TaskExecutor executor) {
+			PaymentImportService paymentImportService, UserImportService userImportService, JdbcTemplate jdbc,
+			TransactionTemplate tx, @Qualifier("applicationTaskExecutor") TaskExecutor executor) {
 		this.syncService = syncService;
 		this.importService = importService;
 		this.paymentImportService = paymentImportService;
+		this.userImportService = userImportService;
 		this.jdbc = jdbc;
 		this.tx = tx;
 		this.executor = executor;
@@ -142,9 +144,11 @@ public class SyncJobQueue {
 		try {
 			SyncRun run = switch (job.jobType()) {
 			case API_SYNC -> syncService.executeRun(job.syncRunId());
-			case FILE_IMPORT -> "payments".equals(job.source())
-					? paymentImportService.executeFileRun(job.syncRunId(), Path.of(job.filePath()))
-					: importService.executeFileRun(job.syncRunId(), job.source(), Path.of(job.filePath()));
+			case FILE_IMPORT -> switch (job.source()) {
+			case "payments" -> paymentImportService.executeFileRun(job.syncRunId(), Path.of(job.filePath()));
+			case "users" -> userImportService.executeFileRun(job.syncRunId(), Path.of(job.filePath()));
+			default -> importService.executeFileRun(job.syncRunId(), job.source(), Path.of(job.filePath()));
+			};
 			};
 
 			if (run.getStatus() == SyncRunStatus.SUCCESS) {
