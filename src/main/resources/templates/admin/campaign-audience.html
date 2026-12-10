@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<meta name="_csrf" th:content="${_csrf?.token}">
+	<meta name="_csrf_header" th:content="${_csrf?.headerName}">
+	<title>New recovery campaign - Challan Recovery Admin</title>
+
+	<link rel="stylesheet" th:href="@{/css/admin.css}">
+	<link rel="stylesheet" th:href="@{/css/sidebar.css}">
+	<link rel="stylesheet" th:href="@{/css/access.css}">
+	<style>
+		.camp-stepper { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid #d9dce1; border-radius: 6px; overflow: hidden; margin-bottom: 16px; background: #fff; }
+		.camp-step { padding: 10px 14px; font-size: 13px; color: #5b6270; border-right: 1px solid #d9dce1; }
+		.camp-step:last-child { border-right: none; }
+		.camp-step.active { background: #14171c; color: #fff; font-weight: 600; }
+
+		.camp-meta { display: grid; grid-template-columns: 2fr 1.2fr 1.2fr; gap: 12px; background: #fff; border: 1px solid #d9dce1; border-radius: 6px; padding: 12px 14px; margin-bottom: 16px; }
+		.camp-meta label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #4a505c; }
+		.camp-meta input, .camp-meta select { padding: 7px 10px; border: 1px solid #cfd4dc; border-radius: 4px; font-size: 13px; }
+
+		.camp-grid { display: grid; grid-template-columns: 1.55fr 1fr; gap: 16px; align-items: start; }
+		.camp-card { background: #fff; border: 1px solid #d9dce1; border-radius: 6px; padding: 16px; margin-bottom: 16px; }
+		.camp-card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+		.camp-card-head h2 { margin: 0; font-size: 15px; }
+
+		.camp-rule-box { background: #f4f4f1; border-radius: 6px; padding: 12px; margin-bottom: 10px; }
+		.camp-quick { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; align-items: center; }
+		.camp-chip { padding: 4px 10px; border: 1px solid #cfd4dc; background: #fff; border-radius: 4px; font-size: 12px; cursor: pointer; }
+		.camp-chip.active { background: #14171c; color: #fff; border-color: #14171c; }
+
+		.camp-cond-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #eceef2; font-size: 13px; gap: 8px; }
+		.camp-cond-row:last-child { border-bottom: none; }
+		.camp-excl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 13px; }
+		.camp-excl-item { display: flex; align-items: center; gap: 8px; }
+
+		.camp-hero { background: #14171c; color: #fff; border-radius: 6px; padding: 16px; margin-bottom: 16px; }
+		.camp-hero .label { font-size: 12px; color: #b7bec9; }
+		.camp-hero .big { font-size: 28px; font-weight: 700; margin: 4px 0; }
+		.camp-hero .sub { font-size: 12px; color: #cfd5df; }
+
+		.camp-wf-row { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid #eceef2; font-size: 13px; }
+		.camp-wf-row:last-child { border-bottom: none; font-weight: 700; }
+
+		.camp-bars { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; align-items: end; height: 130px; padding-top: 16px; border-bottom: 1px solid #d9dce1; }
+		.camp-bar-col { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; }
+		.camp-bar-val { font-size: 11px; color: #4a505c; margin-bottom: 4px; }
+		.camp-bar { width: 100%; background: #14171c; border-radius: 3px 3px 0 0; min-height: 4px; }
+		.camp-bar.muted { background: #d5d8de; }
+		.camp-bar-labels { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-top: 6px; text-align: center; font-size: 11px; color: #5b6270; }
+	</style>
+</head>
+
+<body class="app-shell">
+
+	<div th:replace="~{admin/fragments :: sidebar}"></div>
+
+	<main class="ua-page">
+		<div class="ua-head">
+			<div>
+				<div class="ua-hint">Campaigns / New recovery campaign</div>
+				<h1>Who gets the first SMS</h1>
+			</div>
+			<div class="ua-tools">
+				<button type="button" class="ua-btn" id="saveDraftBtn">Save draft</button>
+				<button type="button" class="ua-btn" id="launchBtn">Launch campaign</button>
+				<button type="button" class="ua-btn primary" id="nextJourneyBtn">Next: plan the journey →</button>
+			</div>
+		</div>
+
+		<p class="ua-hint" id="draftStatus" hidden></p>
+
+		<div class="camp-stepper">
+			<div class="camp-step active">1 · Audience &amp; amount filter</div>
+			<div class="camp-step">2 · Journey: SMS → WhatsApp → bot call</div>
+			<div class="camp-step">3 · Bot call rules</div>
+			<div class="camp-step">4 · Review &amp; launch</div>
+		</div>
+
+		<div class="camp-meta">
+			<label>Campaign name
+				<input type="text" id="campaignName" value="December recovery · ₹300 and above">
+			</label>
+			<label>Data as of
+				<input type="text" readonly
+					th:value="${latestSync != null ? 'Latest sync · ' + #temporals.format(latestSync, 'dd MMM, HH:mm') : 'Latest sync'}">
+			</label>
+			<label>Start
+				<input type="datetime-local" id="startAt"
+					th:value="${#temporals.format(defaultStart, 'yyyy-MM-dd''T''HH:mm')}">
+			</label>
+		</div>
+
+		<div class="camp-grid">
+			<div>
+				<div class="camp-card">
+					<div class="camp-card-head">
+						<h2>Include people where</h2>
+						<span class="ua-hint">All conditions must match</span>
+					</div>
+
+					<div class="camp-rule-box">
+						<div style="display:flex;align-items:center;gap:8px;font-size:13px;flex-wrap:wrap;">
+							<strong>Total pending amount</strong> is at least
+							<span>₹</span>
+							<input type="number" id="minPendingRupees" value="300" min="0" step="50" style="width:90px;padding:4px 8px;">
+							<span>and at most ₹</span>
+							<input type="number" id="maxPendingRupees" placeholder="No limit" min="0" step="50" style="width:95px;padding:4px 8px;">
+						</div>
+						<div class="camp-quick">
+							<span class="ua-hint">Quick pick:</span>
+							<button type="button" class="camp-chip" data-amt="200">₹200</button>
+							<button type="button" class="camp-chip active" data-amt="300">₹300</button>
+							<button type="button" class="camp-chip" data-amt="500">₹500</button>
+							<button type="button" class="camp-chip" data-amt="1000">₹1,000</button>
+							<button type="button" class="camp-chip" data-amt="2000">₹2,000</button>
+						</div>
+						<div class="ua-hint" style="margin-top:6px;">· amount = all unpaid challans on the vehicle added together</div>
+					</div>
+
+					<div class="camp-cond-row" id="ageRow">
+						<div>
+							<span class="ua-hint">and</span>
+							<strong>Oldest challan</strong> is older than
+							<input type="number" id="minChallanAgeDays" value="15" min="0" style="width:70px;padding:4px 8px;"> days
+						</div>
+						<button type="button" class="ua-btn small" id="clearAgeBtn">Remove</button>
+					</div>
+
+					<div class="camp-cond-row" id="divRow">
+						<div>
+							<span class="ua-hint">and</span>
+							<strong>Division</strong> is any of
+							<select id="divisionSelect" style="padding:4px 8px;">
+								<option value="">All divisions</option>
+								<option th:each="d : ${divisions}" th:value="${d}" th:text="${d}">DIV</option>
+							</select>
+						</div>
+						<button type="button" class="ua-btn small" id="clearDivBtn">Remove</button>
+					</div>
+
+					<div id="extraConditions" style="margin-top:8px;">
+						<div class="camp-cond-row" id="vehicleTypeRow" hidden>
+							<div>
+								<span class="ua-hint">and</span> <strong>Vehicle type</strong> is
+								<select id="vehicleTypeSelect" style="padding:4px 8px;">
+									<option value="">Any</option>
+									<option value="TWO_WHEELER">Two-wheeler</option>
+									<option value="CAR">Car</option>
+									<option value="AUTO">Auto</option>
+									<option value="LMV_COMMERCIAL">LMV Commercial</option>
+									<option value="HMV">HMV</option>
+								</select>
+							</div>
+							<button type="button" class="ua-btn small" data-remove-cond="vehicleTypeRow" data-clear-select="vehicleTypeSelect">Remove</button>
+						</div>
+						<div class="camp-cond-row" id="offenceRow" hidden>
+							<div>
+								<span class="ua-hint">and</span> <strong>Offence</strong> is
+								<select id="offenceSelect" style="padding:4px 8px;">
+									<option value="">Any</option>
+									<option th:each="o : ${offences}" th:value="${o}" th:text="${o}">OFF</option>
+								</select>
+							</div>
+							<button type="button" class="ua-btn small" data-remove-cond="offenceRow" data-clear-select="offenceSelect">Remove</button>
+						</div>
+						<div class="camp-cond-row" id="languageRow" hidden>
+							<div>
+								<span class="ua-hint">and</span> <strong>Language</strong> is
+								<select id="languageSelect" style="padding:4px 8px;">
+									<option value="">Any</option>
+									<option th:each="l : ${languages}" th:value="${l}" th:text="${l}">LANG</option>
+								</select>
+							</div>
+							<button type="button" class="ua-btn small" data-remove-cond="languageRow" data-clear-select="languageSelect">Remove</button>
+						</div>
+						<div class="camp-cond-row" id="sourceRow" hidden>
+							<div>
+								<span class="ua-hint">and</span> <strong>Source</strong> is
+								<select id="sourceSelect" style="padding:4px 8px;">
+									<option value="">Any</option>
+									<option th:each="s : ${sources}" th:value="${s}" th:text="${s}">SRC</option>
+								</select>
+							</div>
+							<button type="button" class="ua-btn small" data-remove-cond="sourceRow" data-clear-select="sourceSelect">Remove</button>
+						</div>
+						<div class="camp-cond-row" id="issuedRangeRow" hidden>
+							<div>
+								<span class="ua-hint">and</span> <strong>Challan issued</strong> between
+								<input type="date" id="issuedFrom" style="padding:4px 8px;">
+								and
+								<input type="date" id="issuedTo" style="padding:4px 8px;">
+							</div>
+							<button type="button" class="ua-btn small" id="clearIssuedRangeBtn">Remove</button>
+						</div>
+					</div>
+
+					<div style="margin-top:10px;display:flex;gap:8px;align-items:center;">
+						<button type="button" class="ua-btn" id="toggleExtraBtn" style="flex:1;border-style:dashed;">
+							+ Add condition (vehicle type, offence, language, source...)
+						</button>
+						<select id="addConditionPicker" hidden style="padding:7px 10px;border:1px solid #cfd4dc;border-radius:4px;font-size:13px;">
+							<option value="">Choose condition…</option>
+							<option value="vehicleTypeRow">Vehicle type</option>
+							<option value="offenceRow">Offence</option>
+							<option value="languageRow">Language</option>
+							<option value="sourceRow">Source</option>
+							<option value="issuedRangeRow">Challan issued date range</option>
+						</select>
+					</div>
+				</div>
+
+				<div class="camp-card">
+					<div class="camp-card-head">
+						<h2>Always left out</h2>
+					</div>
+					<div class="camp-excl-grid">
+						<label class="camp-excl-item"><input type="checkbox" id="exInvalid" checked> Invalid or missing mobile · <span id="cntInvalid">0</span></label>
+						<label class="camp-excl-item"><input type="checkbox" id="exDnd" checked> On the national DND list · <span id="cntDnd">0</span></label>
+						<label class="camp-excl-item"><input type="checkbox" id="exOptedOut" checked> Opted out (STOP / voice key 9) · <span id="cntOptedOut">0</span></label>
+						<label class="camp-excl-item"><input type="checkbox" id="exDispute" checked> Open dispute or "already paid" case · <span id="cntDispute">0</span></label>
+						<label class="camp-excl-item"><input type="checkbox" id="exPaid48h" checked> Paid in the last 48 hours · <span id="cntPaid48h">0</span></label>
+						<label class="camp-excl-item"><input type="checkbox" id="exHoldout" checked> Hold back 5% as a no-reminder group · <span id="cntHoldout">0</span></label>
+					</div>
+				</div>
+			</div>
+
+			<div>
+				<div class="camp-hero">
+					<div class="label">Will get the first SMS</div>
+					<div class="big" id="heroPeople">0 people</div>
+					<div class="sub" id="heroSub">0 challans · ₹0 pending · first SMS est. ₹0</div>
+				</div>
+
+				<div class="camp-card">
+					<div class="camp-card-head"><h2>How we got there</h2></div>
+					<div class="camp-wf-row"><span>People with unpaid challans</span><span id="wfUnpaid">0</span></div>
+					<div class="camp-wf-row"><span id="wfMinLabel">Pending ₹300 or more</span><span id="wfAboveMin">0</span></div>
+					<div class="camp-wf-row"><span>After the "always left out" rules</span><span id="wfAfterLeftOut">0</span></div>
+					<div class="camp-wf-row"><span>After the 5% no-reminder group</span><span id="wfFinal">0</span></div>
+				</div>
+
+				<div class="camp-card">
+					<div class="camp-card-head"><h2>People by amount pending</h2></div>
+					<div class="camp-bars" id="amountBars"></div>
+					<div class="camp-bar-labels" id="amountLabels"></div>
+					<p class="ua-hint" style="margin-top:8px;">Grey bars are below the cut-off and won't be contacted.</p>
+				</div>
+			</div>
+		</div>
+	</main>
+
+	<script th:inline="javascript">
+		(() => {
+			let draftId = null;
+			const previewUrl = /*[[@{/admin/campaigns/audience-preview}]]*/ '/admin/campaigns/audience-preview';
+			const draftUrl = /*[[@{/admin/campaigns/draft}]]*/ '/admin/campaigns/draft';
+			const csrfToken = document.querySelector('meta[name="_csrf"]')?.content;
+			const csrfHeader = document.querySelector('meta[name="_csrf_header"]')?.content;
+
+			function postHeaders() {
+				const h = { 'Content-Type': 'application/json', 'Accept': 'application/json' };
+				if (csrfToken && csrfHeader) h[csrfHeader] = csrfToken;
+				return h;
+			}
+
+			const fmtNum = (n) => Number(n || 0).toLocaleString('en-IN');
+			const fmtRupees = (paise) => '₹' + Math.round((paise || 0) / 100).toLocaleString('en-IN');
+			const fmtRupeesCompact = (paise) => {
+				const r = (paise || 0) / 100;
+				if (r >= 10000000) return '₹' + (r / 10000000).toFixed(2).replace(/\.00$/, '') + ' Cr';
+				if (r >= 100000) return '₹' + (r / 100000).toFixed(2).replace(/\.00$/, '') + ' L';
+				return '₹' + Math.round(r).toLocaleString('en-IN');
+			};
+
+			function buildPayload() {
+				const divVal = document.getElementById('divisionSelect').value;
+				const ageVal = document.getElementById('minChallanAgeDays').value;
+				const maxVal = document.getElementById('maxPendingRupees').value;
+				return {
+					min_pending_rupees: Number(document.getElementById('minPendingRupees').value || 0),
+					max_pending_rupees: maxVal === '' ? null : Number(maxVal),
+					min_challan_age_days: ageVal === '' ? null : Number(ageVal),
+					issued_from: document.getElementById('issuedFrom').value || null,
+					issued_to: document.getElementById('issuedTo').value || null,
+					divisions: divVal ? [divVal] : [],
+					vehicle_type: document.getElementById('vehicleTypeSelect').value || null,
+					offence_code: document.getElementById('offenceSelect').value || null,
+					language: document.getElementById('languageSelect').value || null,
+					source: document.getElementById('sourceSelect').value || null,
+					exclude_invalid_mobile: document.getElementById('exInvalid').checked,
+					exclude_dnd: document.getElementById('exDnd').checked,
+					exclude_opted_out: document.getElementById('exOptedOut').checked,
+					exclude_open_dispute: document.getElementById('exDispute').checked,
+					exclude_paid_last48h: document.getElementById('exPaid48h').checked,
+					exclude_holdout5_pct: document.getElementById('exHoldout').checked
+				};
+			}
+
+			async function refreshPreview() {
+				const payload = buildPayload();
+				document.getElementById('wfMinLabel').textContent = payload.max_pending_rupees != null
+					? 'Pending ₹' + fmtNum(payload.min_pending_rupees) + ' – ₹' + fmtNum(payload.max_pending_rupees)
+					: 'Pending ₹' + fmtNum(payload.min_pending_rupees) + ' or more';
+				const res = await fetch(previewUrl, {
+					method: 'POST',
+					headers: postHeaders(),
+					credentials: 'same-origin',
+					body: JSON.stringify(payload)
+				});
+				if (!res.ok) return;
+				const d = await res.json();
+				document.getElementById('heroPeople').textContent = fmtNum(d.final_people) + ' people';
+				document.getElementById('heroSub').textContent =
+					fmtNum(d.total_challans) + ' challans · ' + fmtRupeesCompact(d.total_pending_paise) + ' pending · first SMS est. ' + fmtRupees(d.estimated_sms_cost_paise);
+
+				document.getElementById('wfUnpaid').textContent = fmtNum(d.people_with_unpaid_challans);
+				document.getElementById('wfAboveMin').textContent = fmtNum(d.people_pending_above_min);
+				document.getElementById('wfAfterLeftOut').textContent = fmtNum(d.people_after_always_left_out);
+				document.getElementById('wfFinal').textContent = fmtNum(d.people_after_holdout);
+
+				document.getElementById('cntInvalid').textContent = fmtNum(d.excluded_invalid_mobile);
+				document.getElementById('cntDnd').textContent = fmtNum(d.excluded_dnd);
+				document.getElementById('cntOptedOut').textContent = fmtNum(d.excluded_opted_out);
+				document.getElementById('cntDispute').textContent = fmtNum(d.excluded_open_dispute);
+				document.getElementById('cntPaid48h').textContent = fmtNum(d.excluded_paid_last48h);
+				document.getElementById('cntHoldout').textContent = fmtNum(d.excluded_holdout5_pct);
+
+				const barsEl = document.getElementById('amountBars');
+				const labelsEl = document.getElementById('amountLabels');
+				barsEl.innerHTML = '';
+				labelsEl.innerHTML = '';
+				const bands = d.amount_bands || [];
+				const maxVal = Math.max(1, ...bands.map(b => b.people_count || 0));
+				for (const b of bands) {
+					const col = document.createElement('div');
+					col.className = 'camp-bar-col';
+					const val = document.createElement('div');
+					val.className = 'camp-bar-val';
+					val.textContent = fmtNum(b.people_count);
+					const bar = document.createElement('div');
+					bar.className = 'camp-bar' + (b.included ? '' : ' muted');
+					bar.style.height = Math.max(4, Math.round(((b.people_count || 0) / maxVal) * 90)) + 'px';
+					col.appendChild(val);
+					col.appendChild(bar);
+					barsEl.appendChild(col);
+
+					const lbl = document.createElement('div');
+					lbl.textContent = b.label;
+					labelsEl.appendChild(lbl);
+				}
+			}
+
+			document.querySelectorAll('.camp-chip').forEach(btn => {
+				btn.addEventListener('click', () => {
+					document.querySelectorAll('.camp-chip').forEach(b => b.classList.remove('active'));
+					btn.classList.add('active');
+					document.getElementById('minPendingRupees').value = btn.dataset.amt;
+					refreshPreview();
+				});
+			});
+
+			let debounceTimer = null;
+			function schedulePreview() {
+				clearTimeout(debounceTimer);
+				debounceTimer = setTimeout(refreshPreview, 250);
+			}
+			['minPendingRupees', 'maxPendingRupees', 'minChallanAgeDays'].forEach(id =>
+				document.getElementById(id).addEventListener('input', schedulePreview));
+			['divisionSelect', 'vehicleTypeSelect', 'offenceSelect', 'languageSelect', 'sourceSelect',
+				'issuedFrom', 'issuedTo',
+				'exInvalid', 'exDnd', 'exOptedOut', 'exDispute', 'exPaid48h', 'exHoldout']
+				.forEach(id => document.getElementById(id).addEventListener('change', refreshPreview));
+
+			document.getElementById('clearIssuedRangeBtn').addEventListener('click', () => {
+				document.getElementById('issuedRangeRow').hidden = true;
+				document.getElementById('issuedFrom').value = '';
+				document.getElementById('issuedTo').value = '';
+				refreshPreview();
+			});
+
+			document.getElementById('clearAgeBtn').addEventListener('click', () => {
+				document.getElementById('minChallanAgeDays').value = '';
+				refreshPreview();
+			});
+			document.getElementById('clearDivBtn').addEventListener('click', () => {
+				document.getElementById('divisionSelect').value = '';
+				refreshPreview();
+			});
+			const picker = document.getElementById('addConditionPicker');
+			document.getElementById('toggleExtraBtn').addEventListener('click', () => {
+				picker.hidden = !picker.hidden;
+				if (!picker.hidden) picker.focus();
+			});
+			picker.addEventListener('change', () => {
+				if (picker.value) {
+					document.getElementById(picker.value).hidden = false;
+					picker.value = '';
+					picker.hidden = true;
+				}
+			});
+			document.querySelectorAll('[data-remove-cond]').forEach(btn => {
+				btn.addEventListener('click', () => {
+					document.getElementById(btn.dataset.removeCond).hidden = true;
+					document.getElementById(btn.dataset.clearSelect).value = '';
+					refreshPreview();
+				});
+			});
+
+			async function saveDraftRequest() {
+				const res = await fetch(draftUrl, {
+					method: 'POST',
+					headers: postHeaders(),
+					credentials: 'same-origin',
+					body: JSON.stringify({
+						id: draftId,
+						name: document.getElementById('campaignName').value,
+						startAt: document.getElementById('startAt').value,
+						audience: buildPayload()
+					})
+				});
+				if (!res.ok) return null;
+				const saved = await res.json();
+				draftId = saved.id;
+				return saved;
+			}
+
+			document.getElementById('saveDraftBtn').addEventListener('click', async () => {
+				const saved = await saveDraftRequest();
+				if (saved) {
+					const st = document.getElementById('draftStatus');
+					st.textContent = 'Draft #' + saved.id + ' saved (' + saved.name + ').';
+					st.hidden = false;
+				}
+			});
+
+			document.getElementById('launchBtn').addEventListener('click', async () => {
+				const saved = await saveDraftRequest();
+				if (!saved) return;
+				const launchUrl = /*[[@{/admin/campaigns}]]*/ '/admin/campaigns';
+				const res = await fetch(launchUrl + '/' + encodeURIComponent(saved.id) + '/launch', {
+					method: 'POST',
+					headers: postHeaders(),
+					credentials: 'same-origin'
+				});
+				if (res.ok) {
+					const launched = await res.json();
+					const st = document.getElementById('draftStatus');
+					st.textContent = 'Campaign #' + launched.id + ' launched (' + launched.status + ').';
+					st.hidden = false;
+				}
+			});
+
+			refreshPreview();
+		})();
+	</script>
+</body>
+
+</html>

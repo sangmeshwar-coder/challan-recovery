@@ -31,6 +31,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.fortune4.challanrecovery.campaign.service.CampaignAttributionService;
 import com.fortune4.challanrecovery.challan.enums.ChallanStatus;
 import com.fortune4.challanrecovery.imports.client.PaymentPortalClient;
 import com.fortune4.challanrecovery.imports.dto.PaymentPage;
@@ -82,14 +83,16 @@ public class PaymentImportService implements FeedProcessor {
 	private final TransactionTemplate tx;
 	private final JdbcTemplate jdbc;
 	private final PaymentFileParser fileParser;
+	private final CampaignAttributionService campaignAttributionService;
 
 	public PaymentImportService(PaymentPortalClient client, SyncRunRepository runs, TransactionTemplate tx,
-			JdbcTemplate jdbc, PaymentFileParser fileParser) {
+			JdbcTemplate jdbc, PaymentFileParser fileParser, CampaignAttributionService campaignAttributionService) {
 		this.client = client;
 		this.runs = runs;
 		this.tx = tx;
 		this.jdbc = jdbc;
 		this.fileParser = fileParser;
+		this.campaignAttributionService = campaignAttributionService;
 	}
 
 	@Override
@@ -318,6 +321,9 @@ public class PaymentImportService implements FeedProcessor {
 		}
 
 		updateChallanStatusBatch(toMarkPaid, ChallanStatus.PAID, ChallanStatus.PENDING);
+		if (!toMarkPaid.isEmpty()) {
+			campaignAttributionService.onChallansPaid(toMarkPaid);
+		}
 		updateChallanStatusBatch(toMarkPending, ChallanStatus.PENDING, ChallanStatus.PAID);
 	}
 

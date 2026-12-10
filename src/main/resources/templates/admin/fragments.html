@@ -33,7 +33,8 @@
 			th:classappend="${#strings.startsWith(navPath, '/admin/data-sync')} ? 'active'">Data sync</a>
             <!--<span class="sb-link soon" th:if="${navPerms.contains('SYNC_HEALTH')}">Data sync</span>-->
             <span class="sb-link soon" th:if="${navPerms.contains('SYNC_HEALTH')}">Data health</span>
-            <span class="sb-link soon" th:if="${navPerms.contains('CAMPAIGN_EDIT')}">Campaigns</span>
+            <a class="sb-link" th:href="@{/admin/campaigns/new}" th:if="${navPerms.contains('CAMPAIGN_EDIT')}"
+                th:classappend="${#strings.startsWith(navPath, '/admin/campaigns')} ? 'active'">Campaigns</a>
             <span class="sb-link soon" th:if="${navPerms.contains('CAMPAIGN_EDIT')}">Audiences</span>
             <span class="sb-link soon" th:if="${navPerms.contains('CAMPAIGN_EDIT')}">Templates</span>
             <span class="sb-link soon" th:if="${navPerms.contains('CITIZEN_RESPONSES')}">Citizen lookup</span>

@@ -33,7 +33,7 @@ public class SecurityConfig {
 		http.csrf((csrf) -> csrf.disable())
 				.sessionManagement((s) -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.authorizeHttpRequests((authorize) -> authorize
-						.requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
+						.requestMatchers("/actuator/health", "/actuator/health/**", "/v1/webhooks/whatsapp/**").permitAll()
 						.requestMatchers("/v1/admin/**").hasAuthority("SCOPE_admin").anyRequest().authenticated())
 				.addFilterBefore(blockBrowserNavigationFilter, BearerTokenAuthenticationFilter.class)
 				.oauth2ResourceServer((oauth2) -> oauth2.jwt(Customizer.withDefaults()).authenticationEntryPoint(errors)
