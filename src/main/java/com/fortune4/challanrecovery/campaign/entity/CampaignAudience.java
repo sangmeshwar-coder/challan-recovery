@@ -66,4 +66,16 @@ public class CampaignAudience {
 
 	@Column(name = "updated_at", nullable = false, insertable = false, updatable = false)
 	private Instant updatedAt;
+	
+	@Column(name = "current_node_id", length = 40)
+	private String currentNodeId;
+
+	@Column(name = "node_entered_at")
+	private Instant nodeEnteredAt;
+
+	@Column(name = "cycle_started_at")
+	private Instant cycleStartedAt;
+
+	@Column(name = "cycle_no", nullable = false)
+	private int cycleNo = 1;
 }

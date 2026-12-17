@@ -74,4 +74,10 @@ public class MessageLog {
 	
 	@Column(name = "provider_status", length = 40) 
 	private String providerStatus;
+	
+	@Column(name = "node_id", length = 40)
+	private String nodeId;
+
+	@Column(name = "cycle_no", nullable = false)
+	private int cycleNo = 1;
 }

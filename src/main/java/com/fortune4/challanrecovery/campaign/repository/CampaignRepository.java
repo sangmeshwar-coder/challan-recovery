@@ -78,8 +78,7 @@ public interface CampaignRepository extends JpaRepository<Campaign, Long> {
 			    LEFT JOIN paid_48h p48 ON p48.user_id = z.user_id
 			    WHERE c.status = 'PENDING'
 			      AND (CAST(:minIssuedAt AS timestamptz) IS NULL OR c.issued_at <= CAST(:minIssuedAt AS timestamptz))
-			      AND (CAST(:issuedFrom AS timestamptz) IS NULL OR c.issued_at >= CAST(:issuedFrom AS timestamptz))
-			      AND (CAST(:issuedTo AS timestamptz) IS NULL OR c.issued_at < CAST(:issuedTo AS timestamptz))
+			      AND (:filterRanges = false OR EXISTS (SELECT 1 FROM jsonb_to_recordset(CAST(:rangesJson AS jsonb)) AS r(f timestamptz, t timestamptz) WHERE (r.f IS NULL OR c.issued_at >= r.f) AND (r.t IS NULL OR c.issued_at < r.t)))
 			      AND (CAST(:vehicleType AS text) IS NULL OR v.vehicle_type = CAST(:vehicleType AS text))
 			      AND (CAST(:offenceCode AS text) IS NULL OR c.offence_code = CAST(:offenceCode AS text))
 			      AND (CAST(:language AS text) IS NULL OR z.language = CAST(:language AS text))
@@ -89,7 +88,7 @@ public interface CampaignRepository extends JpaRepository<Campaign, Long> {
 			),
 			classified AS (
 			    SELECT *,
-			           (pending_paise >= :minPaise AND (CAST(:maxPaise AS bigint) IS NULL OR pending_paise <= CAST(:maxPaise AS bigint))) AS above_min,
+			           EXISTS (SELECT 1 FROM jsonb_to_recordset(CAST(:amountRangesJson AS jsonb)) AS a(lo bigint, hi bigint) WHERE (a.lo IS NULL OR pending_paise >= a.lo) AND (a.hi IS NULL OR pending_paise <= a.hi)) AS above_min,
 			           (:exInvalid AND NOT mobile_valid) AS ex_invalid,
 			           (:exDnd AND dnd_registered) AS ex_dnd,
 			           (:exOptedOut AND opted_out) AS ex_opted_out,
@@ -137,8 +136,8 @@ public interface CampaignRepository extends JpaRepository<Campaign, Long> {
 			""", nativeQuery = true)
 	AudienceSummaryProjection computeAudienceSummary(
 			@Param("minIssuedAt") Instant minIssuedAt,
-			@Param("issuedFrom") Instant issuedFrom,
-			@Param("issuedTo") Instant issuedTo,
+			@Param("filterRanges") boolean filterRanges,
+			@Param("rangesJson") String rangesJson,
 			@Param("vehicleType") String vehicleType,
 			@Param("offenceCode") String offenceCode,
 			@Param("language") String language,
@@ -146,8 +145,7 @@ public interface CampaignRepository extends JpaRepository<Campaign, Long> {
 			@Param("filterDivisions") boolean filterDivisions,
 			@Param("divisions") List<String> divisions,
 			@Param("cutoff48h") Instant cutoff48h,
-			@Param("minPaise") long minPaise,
-			@Param("maxPaise") Long maxPaise,
+			@Param("amountRangesJson") String amountRangesJson,
 			@Param("exInvalid") boolean exInvalid,
 			@Param("exDnd") boolean exDnd,
 			@Param("exOptedOut") boolean exOptedOut,
@@ -196,8 +194,8 @@ public interface CampaignRepository extends JpaRepository<Campaign, Long> {
 			@Param("campaignId") Long campaignId,
 			@Param("nextActionAt") Instant nextActionAt,
 			@Param("minIssuedAt") Instant minIssuedAt,
-			@Param("issuedFrom") Instant issuedFrom,
-			@Param("issuedTo") Instant issuedTo,
+			@Param("filterRanges") boolean filterRanges,
+			@Param("rangesJson") String rangesJson,
 			@Param("vehicleType") String vehicleType,
 			@Param("offenceCode") String offenceCode,
 			@Param("language") String language,
@@ -205,8 +203,7 @@ public interface CampaignRepository extends JpaRepository<Campaign, Long> {
 			@Param("filterDivisions") boolean filterDivisions,
 			@Param("divisions") List<String> divisions,
 			@Param("cutoff48h") Instant cutoff48h,
-			@Param("minPaise") long minPaise,
-			@Param("maxPaise") Long maxPaise,
+			@Param("amountRangesJson") String amountRangesJson,
 			@Param("exInvalid") boolean exInvalid,
 			@Param("exDnd") boolean exDnd,
 			@Param("exOptedOut") boolean exOptedOut,
@@ -224,8 +221,7 @@ public interface CampaignRepository extends JpaRepository<Campaign, Long> {
 			  AND ca.exclusion_reason IS NULL
 			  AND c.status = 'PENDING'
 			  AND (CAST(:minIssuedAt AS timestamptz) IS NULL OR c.issued_at <= CAST(:minIssuedAt AS timestamptz))
-			  AND (CAST(:issuedFrom AS timestamptz) IS NULL OR c.issued_at >= CAST(:issuedFrom AS timestamptz))
-			  AND (CAST(:issuedTo AS timestamptz) IS NULL OR c.issued_at < CAST(:issuedTo AS timestamptz))
+			  AND (:filterRanges = false OR EXISTS (SELECT 1 FROM jsonb_to_recordset(CAST(:rangesJson AS jsonb)) AS r(f timestamptz, t timestamptz) WHERE (r.f IS NULL OR c.issued_at >= r.f) AND (r.t IS NULL OR c.issued_at < r.t)))
 			  AND (CAST(:vehicleType AS text) IS NULL OR v.vehicle_type = CAST(:vehicleType AS text))
 			  AND (CAST(:offenceCode AS text) IS NULL OR c.offence_code = CAST(:offenceCode AS text))
 			  AND (CAST(:source AS text) IS NULL OR c.source = CAST(:source AS text))
@@ -235,11 +231,50 @@ public interface CampaignRepository extends JpaRepository<Campaign, Long> {
 	int insertAudienceChallans(
 			@Param("campaignId") Long campaignId,
 			@Param("minIssuedAt") Instant minIssuedAt,
-			@Param("issuedFrom") Instant issuedFrom,
-			@Param("issuedTo") Instant issuedTo,
+			@Param("filterRanges") boolean filterRanges,
+			@Param("rangesJson") String rangesJson,
 			@Param("vehicleType") String vehicleType,
 			@Param("offenceCode") String offenceCode,
 			@Param("source") String source,
 			@Param("filterDivisions") boolean filterDivisions,
 			@Param("divisions") List<String> divisions);
+	
+	@Modifying
+	@Query(value = """
+	        UPDATE campaign_audience
+	        SET current_node_id = :startNode,
+	            node_entered_at = now(),
+	            cycle_started_at = next_action_at,
+	            cycle_no = 1,
+	            updated_at = now()
+	        WHERE campaign_id = :campaignId
+	        """, nativeQuery = true)
+	int initJourneyState(@Param("campaignId") Long campaignId, @Param("startNode") String startNode);
+	
+	@Query(value = """
+			SELECT * FROM campaign
+			WHERE status = 'DRAFT'
+			AND name = :name
+			AND filter_json = CAST(:filterJson AS jsonb)
+			ORDER BY id DESC
+			LIMIT 1
+			""", nativeQuery = true)
+	Optional<Campaign> findSameDraft(@Param("name") String name, @Param("filterJson") String filterJson);
+
+	@Modifying
+	@Query(value = "UPDATE campaign SET updated_at = now() WHERE id = :id", nativeQuery = true)
+	int touch(@Param("id") Long id);
+	
+	@Query(value = """
+			SELECT * FROM campaign
+			WHERE status = 'DRAFT'
+			AND name = :name
+			AND filter_json = CAST(:filterJson AS jsonb)
+			AND audience_rule_set_id IS NOT DISTINCT FROM CAST(:ruleSetId AS BIGINT)
+			ORDER BY id DESC
+			LIMIT 1
+			""", nativeQuery = true)
+	Optional<Campaign> findSameDraft(@Param("name") String name,
+			@Param("filterJson") String filterJson,
+			@Param("ruleSetId") Long ruleSetId);
 }

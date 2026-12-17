@@ -30,6 +30,64 @@
 		.camp-quick { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; align-items: center; }
 		.camp-chip { padding: 4px 10px; border: 1px solid #cfd4dc; background: #fff; border-radius: 4px; font-size: 12px; cursor: pointer; }
 		.camp-chip.active { background: #14171c; color: #fff; border-color: #14171c; }
+		.camp-add-rule {
+			display: inline-flex;
+			align-items: center;
+			gap: 6px;
+			margin-top: 6px;
+			padding: 5px 10px;
+			background: transparent;
+			color: #4a505c;
+			border: 1px dashed #cfd4dc;
+			border-radius: 4px;
+			font-size: 12px;
+			font-weight: 600;
+			cursor: pointer;
+			transition: background .15s, border-color .15s, color .15s;
+		}
+		.camp-add-rule .plus {
+			font-size: 14px;
+			line-height: 1;
+			font-weight: 500;
+		}
+		.camp-add-rule:hover:not(:disabled) {
+			background: #fff;
+			color: #14171c;
+			border-color: #14171c;
+		}
+		.camp-add-rule:focus-visible {
+			outline: 2px solid #14171c;
+			outline-offset: 2px;
+		}
+		.camp-add-rule:disabled {
+			color: #9aa1ad;
+			border-color: #e1e4e9;
+			cursor: not-allowed;
+		}
+		
+		.rule-del {
+			background: none;
+			border: none;
+			color: #6b7280;
+			cursor: pointer;
+			font-size: 13px;
+			line-height: 1;
+			padding: 3px 6px;
+			border-radius: 4px;
+			transition: background .15s, color .15s;
+		}
+		.rule-del:hover:not(:disabled) {
+			color: #b42318;
+			background: #fde8e6;
+		}
+		.rule-del:focus-visible {
+			outline: 2px solid #14171c;
+			outline-offset: 1px;
+		}
+		.rule-del:disabled {
+			cursor: not-allowed;
+		}
+		.rule-del:disabled { opacity: .35; }
 
 		.camp-cond-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #eceef2; font-size: 13px; gap: 8px; }
 		.camp-cond-row:last-child { border-bottom: none; }
@@ -50,6 +108,32 @@
 		.camp-bar { width: 100%; background: #14171c; border-radius: 3px 3px 0 0; min-height: 4px; }
 		.camp-bar.muted { background: #d5d8de; }
 		.camp-bar-labels { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-top: 6px; text-align: center; font-size: 11px; color: #5b6270; }
+		
+		.ruleset-bar { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid #eceef2; }
+		.ruleset-bar select { flex: 1; min-width: 0; padding: 7px 10px; border: 1px solid #cfd4dc; border-radius: 4px; font-size: 13px; background: #fff; color: #14171c; }
+		.ruleset-bar .ua-btn { white-space: nowrap; }
+		.ua-btn.rs-danger { background: #b42318; border-color: #b42318; color: #fff; }
+		.ua-btn.rs-danger:hover { background: #912018; }
+		#btnDeleteRuleSet:hover { color: #b42318; border-color: #b42318; background: #fde8e6; }
+
+		.rs-dialog { border: none; border-radius: 8px; padding: 0; width: min(420px, 92vw); box-shadow: 0 12px 40px rgba(20,23,28,.25); }
+		.rs-dialog::backdrop { background: rgba(20,23,28,.45); }
+		.rs-body { padding: 20px; }
+		.rs-body h3 { margin: 0 0 12px; font-size: 16px; }
+		.rs-body p { margin: 0 0 12px; font-size: 13px; color: #4a505c; }
+		.rs-body label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #4a505c; margin-bottom: 12px; }
+		.rs-body input { padding: 8px 10px; border: 1px solid #cfd4dc; border-radius: 4px; font-size: 13px; font-weight: 400; }
+		.rs-body input:focus { outline: 2px solid #14171c; outline-offset: 1px; }
+		.rs-error { color: #b42318; font-size: 12px; margin: 0 0 12px; }
+		.rs-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px; background: #f4f4f1; border-radius: 0 0 8px 8px; }
+		.toast-wrap { position: fixed; right: 20px; bottom: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 1000; pointer-events: none; }
+		.toast { pointer-events: auto; display: flex; align-items: center; gap: 10px; min-width: 240px; max-width: 360px; padding: 11px 14px; border-radius: 6px; background: #14171c; color: #fff; font-size: 13px; box-shadow: 0 8px 24px rgba(20,23,28,.25); border-left: 4px solid #2e9e5b; animation: toast-in .2s ease-out; }
+		.toast.error { border-left-color: #d92d20; }
+		.toast .toast-msg { flex: 1; }
+		.toast .toast-x { background: none; border: none; color: #b7bec9; cursor: pointer; font-size: 14px; line-height: 1; padding: 0 2px; }
+		.toast .toast-x:hover { color: #fff; }
+		.toast.hide { opacity: 0; transform: translateY(6px); transition: opacity .25s, transform .25s; }
+		@keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 	</style>
 </head>
 
@@ -81,7 +165,8 @@
 
 		<div class="camp-meta">
 			<label>Campaign name
-				<input type="text" id="campaignName" value="December recovery · ₹300 and above">
+				<input type="text" id="campaignName"
+					th:value="${draftName != null ? draftName : 'December recovery · ₹300 and above'}">
 			</label>
 			<label>Data as of
 				<input type="text" readonly
@@ -89,7 +174,7 @@
 			</label>
 			<label>Start
 				<input type="datetime-local" id="startAt"
-					th:value="${#temporals.format(defaultStart, 'yyyy-MM-dd''T''HH:mm')}">
+					th:value="${#temporals.format(draftStartAt != null ? draftStartAt : defaultStart, 'yyyy-MM-dd''T''HH:mm')}">
 			</label>
 		</div>
 
@@ -101,14 +186,25 @@
 						<span class="ua-hint">All conditions must match</span>
 					</div>
 
+					<div class="ruleset-bar">
+						<select id="ruleSetSelect" aria-label="Saved rule sets">
+							<option value="">Load a saved rule set…</option>
+						</select>
+						<button type="button" class="ua-btn" id="btnUpdateRuleSet" hidden>Update</button>
+						<button type="button" class="ua-btn" id="btnSaveRuleSet">Save as new</button>
+						<button type="button" class="ua-btn" id="btnDeleteRuleSet" hidden>Delete</button>
+						<input type="hidden" id="ruleSetId" th:value="${draftRuleSetId}">
+					</div>
+
 					<div class="camp-rule-box">
-						<div style="display:flex;align-items:center;gap:8px;font-size:13px;flex-wrap:wrap;">
-							<strong>Total pending amount</strong> is at least
-							<span>₹</span>
-							<input type="number" id="minPendingRupees" value="300" min="0" step="50" style="width:90px;padding:4px 8px;">
-							<span>and at most ₹</span>
-							<input type="number" id="maxPendingRupees" placeholder="No limit" min="0" step="50" style="width:95px;padding:4px 8px;">
+						<div style="font-size:13px;margin-bottom:6px;">
+							<strong>Total pending amount</strong> (any of)
 						</div>
+						<div id="amountRulesList" style="display:flex;flex-direction:column;gap:4px;"></div>
+						<button type="button" id="addAmountRuleLink" class="camp-add-rule" title="Add another amount rule">
+							<span class="plus">+</span> Add amount rule
+						</button>
+<!--						<button type="button" id="addAmountRuleLink" style="background:none;border:none;color:#2563eb;cursor:pointer;font-size:12px;padding:3px 0;margin-top:2px;">+ Add rule</button>-->
 						<div class="camp-quick">
 							<span class="ua-hint">Quick pick:</span>
 							<button type="button" class="camp-chip" data-amt="200">₹200</button>
@@ -120,13 +216,33 @@
 						<div class="ua-hint" style="margin-top:6px;">· amount = all unpaid challans on the vehicle added together</div>
 					</div>
 
-					<div class="camp-cond-row" id="ageRow">
-						<div>
+					<div class="camp-cond-row" id="ageRow" style="display:none;">
+						<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
 							<span class="ua-hint">and</span>
-							<strong>Oldest challan</strong> is older than
-							<input type="number" id="minChallanAgeDays" value="15" min="0" style="width:70px;padding:4px 8px;"> days
+							<strong>Oldest challan</strong>
+							<select id="ageModeSelect" style="padding:4px 8px;">
+								<option value="days" selected>is older than</option>
+								<option value="date">issued on or before</option>
+							</select>
+							<span id="ageDaysWrap">
+								<input type="number" id="minChallanAgeDays" value="15" min="0" style="width:70px;padding:4px 8px;"> days
+							</span>
+							<span id="ageDateWrap" hidden>
+								<input type="date" id="minIssuedBefore" style="padding:4px 8px;">
+							</span>
 						</div>
 						<button type="button" class="ua-btn small" id="clearAgeBtn">Remove</button>
+					</div>
+
+					<div class="camp-cond-row" id="issuedRangeRow" style="align-items:flex-start;">
+						<div style="flex:1;">
+							<div style="margin-bottom:4px;"><span class="ua-hint">and</span> <strong>Challan issued</strong> (any of)</div>
+							<div id="dateRulesList" style="display:flex;flex-direction:column;gap:4px;"></div>
+							<button type="button" id="addDateRuleLink" class="camp-add-rule" title="Add another date rule">
+								<span class="plus">+</span> Add date rule
+							</button>
+							<!--<button type="button" id="addDateRuleLink" style="background:none;border:none;color:#2563eb;cursor:pointer;font-size:12px;padding:3px 0;margin-top:2px;">+ Add rule</button>-->
+						</div>
 					</div>
 
 					<div class="camp-cond-row" id="divRow">
@@ -186,15 +302,7 @@
 							</div>
 							<button type="button" class="ua-btn small" data-remove-cond="sourceRow" data-clear-select="sourceSelect">Remove</button>
 						</div>
-						<div class="camp-cond-row" id="issuedRangeRow" hidden>
-							<div>
-								<span class="ua-hint">and</span> <strong>Challan issued</strong> between
-								<input type="date" id="issuedFrom" style="padding:4px 8px;">
-								and
-								<input type="date" id="issuedTo" style="padding:4px 8px;">
-							</div>
-							<button type="button" class="ua-btn small" id="clearIssuedRangeBtn">Remove</button>
-						</div>
+						
 					</div>
 
 					<div style="margin-top:10px;display:flex;gap:8px;align-items:center;">
@@ -207,7 +315,6 @@
 							<option value="offenceRow">Offence</option>
 							<option value="languageRow">Language</option>
 							<option value="sourceRow">Source</option>
-							<option value="issuedRangeRow">Challan issued date range</option>
 						</select>
 					</div>
 				</div>
@@ -251,10 +358,34 @@
 			</div>
 		</div>
 	</main>
+	
+	<dialog id="ruleSetDialog" class="rs-dialog">
+		
+		<div class="rs-body">
+			<h3 id="rsTitle"></h3>
+			<p id="rsMsg" hidden></p>
+			<div id="rsFields">
+				<label>Name
+					<input type="text" id="rsName" maxlength="120" placeholder="e.g. Oct 2026 · ₹500–1,000">
+				</label>
+				<label>Description (optional)
+					<input type="text" id="rsDesc" maxlength="500">
+				</label>
+			</div>
+			<p class="rs-error" id="rsError" hidden></p>
+		</div>
+		<div class="rs-actions">
+			<button type="button" class="ua-btn" id="rsCancel">Cancel</button>
+			<button type="button" class="ua-btn primary" id="rsOk">Save</button>
+		</div>
+	</dialog>
+	<div class="toast-wrap" id="toastWrap" aria-live="polite"></div>
 
 	<script th:inline="javascript">
 		(() => {
-			let draftId = null;
+			let draftId = /*[[${draftId}]]*/ null;
+			const initialFilterJson = /*[[${draftFilterJson}]]*/ null;
+			const initialFilter = initialFilterJson ? JSON.parse(initialFilterJson) : null;
 			const previewUrl = /*[[@{/admin/campaigns/audience-preview}]]*/ '/admin/campaigns/audience-preview';
 			const draftUrl = /*[[@{/admin/campaigns/draft}]]*/ '/admin/campaigns/draft';
 			const csrfToken = document.querySelector('meta[name="_csrf"]')?.content;
@@ -265,6 +396,18 @@
 				if (csrfToken && csrfHeader) h[csrfHeader] = csrfToken;
 				return h;
 			}
+			
+			window.showToast = function (msg, type) {
+				const wrap = document.getElementById('toastWrap');
+				const t = document.createElement('div');
+				t.className = 'toast' + (type === 'error' ? ' error' : '');
+				t.innerHTML = '<span class="toast-msg"></span><button type="button" class="toast-x" aria-label="Dismiss">✕</button>';
+				t.querySelector('.toast-msg').textContent = msg;
+				const close = () => { t.classList.add('hide'); setTimeout(() => t.remove(), 250); };
+				t.querySelector('.toast-x').addEventListener('click', close);
+				wrap.appendChild(t);
+				setTimeout(close, type === 'error' ? 6000 : 3500);
+			};
 
 			const fmtNum = (n) => Number(n || 0).toLocaleString('en-IN');
 			const fmtRupees = (paise) => '₹' + Math.round((paise || 0) / 100).toLocaleString('en-IN');
@@ -275,16 +418,172 @@
 				return '₹' + Math.round(r).toLocaleString('en-IN');
 			};
 
+			const amountRulesList = document.getElementById('amountRulesList');
+			const dateRulesList = document.getElementById('dateRulesList');
+			const compactInputStyle = 'padding:3px 6px;font-size:12px;border:1px solid #cfd4dc;border-radius:4px;';
+			const xBtnStyle = 'background:none;border:none;color:#6b7280;cursor:pointer;font-size:13px;padding:2px 5px;line-height:1;';
+			
+			const nameInput = document.getElementById('campaignName');
+			let nameEdited = false;
+
+			nameInput.addEventListener('input', () => {
+				nameEdited = nameInput.value.trim() !== '';
+			});
+
+			function updateAmountRuleControls() {
+				const rows = amountRulesList.querySelectorAll('.amt-rule-row');
+				rows.forEach(r => {
+					const del = r.querySelector('.rule-del');
+					del.disabled = rows.length <= 1;
+					/*del.style.opacity = rows.length <= 1 ? '0.35' : '1';*/
+				});
+				document.getElementById('addAmountRuleLink').disabled = rows.length >= 12;
+			}
+
+			function syncBetweenVisibility(row, opSelect) {
+				const isBetween = opSelect.value === 'BETWEEN';
+				row.querySelector('.between-wrap').hidden = !isBetween;
+			}
+
+			function addAmountRuleRow(op, v1, v2) {
+				if (amountRulesList.querySelectorAll('.amt-rule-row').length >= 12) return;
+				const row = document.createElement('div');
+				row.className = 'amt-rule-row';
+				row.style.cssText = 'display:flex;align-items:center;gap:6px;font-size:12px;flex-wrap:wrap;';
+				row.innerHTML = '<select class="amt-op" style="' + compactInputStyle + '">'
+					+ '<option value="BETWEEN">Between</option>'
+					+ '<option value="EQUALS">Equals</option>'
+					+ '<option value="AT_LEAST">At least</option>'
+					+ '<option value="MORE_THAN">More than</option>'
+					+ '<option value="AT_MOST">At most</option>'
+					+ '<option value="LESS_THAN">Less than</option>'
+					+ '</select>'
+					+ '<input type="number" class="amt-v1" min="0" step="50" style="width:82px;' + compactInputStyle + '">'
+					+ '<span class="between-wrap" hidden> and <input type="number" class="amt-v2" min="0" step="50" style="width:82px;' + compactInputStyle + '"></span>'
+					+ '<button type="button" class="rule-del" title="Remove">✕</button>';
+				const opSel = row.querySelector('.amt-op');
+				opSel.value = op || 'AT_LEAST';
+				row.querySelector('.amt-v1').value = v1 != null ? v1 : '';
+				row.querySelector('.amt-v2').value = v2 != null ? v2 : '';
+				syncBetweenVisibility(row, opSel);
+				opSel.addEventListener('change', () => {
+					syncBetweenVisibility(row, opSel);
+					refreshPreview();
+				});
+				row.querySelector('.amt-v1').addEventListener('input', schedulePreview);
+				row.querySelector('.amt-v2').addEventListener('input', schedulePreview);
+				row.querySelector('.rule-del').addEventListener('click', () => {
+					if (amountRulesList.querySelectorAll('.amt-rule-row').length <= 1) return;
+					row.remove();
+					updateAmountRuleControls();
+					refreshPreview();
+				});
+				amountRulesList.appendChild(row);
+				updateAmountRuleControls();
+			}
+
+			function updateDateRuleControls() {
+				const rows = dateRulesList.querySelectorAll('.date-rule-row');
+				rows.forEach(r => {
+					const del = r.querySelector('.rule-del');
+					const hasValue = r.querySelector('.date-d1').value !== ''
+						|| r.querySelector('.date-d2').value !== '';
+					del.disabled = rows.length <= 1 && !hasValue;
+				});
+				document.getElementById('addDateRuleLink').disabled = rows.length >= 12;
+			}
+
+			function addDateRuleRow(op, d1, d2) {
+				if (dateRulesList.querySelectorAll('.date-rule-row').length >= 12) return;
+
+				const row = document.createElement('div');
+				row.className = 'date-rule-row';
+				row.style.cssText = 'display:flex;align-items:center;gap:6px;font-size:12px;flex-wrap:wrap;';
+				row.innerHTML = '<select class="date-op" style="' + compactInputStyle + '">'
+					+ '<option value="BETWEEN">Between</option>'
+					+ '<option value="ON">On</option>'
+					+ '<option value="AFTER">After</option>'
+					+ '<option value="ON_OR_AFTER">On or after</option>'
+					+ '<option value="BEFORE">Before</option>'
+					+ '<option value="ON_OR_BEFORE">On or before</option>'
+					+ '</select>'
+					+ '<input type="date" class="date-d1" style="' + compactInputStyle + '">'
+					+ '<span class="between-wrap" hidden> and <input type="date" class="date-d2" style="' + compactInputStyle + '"></span>'
+					+ '<button type="button" class="rule-del" title="Remove">✕</button>';
+
+				const opSel = row.querySelector('.date-op');
+				const d1Input = row.querySelector('.date-d1');
+				const d2Input = row.querySelector('.date-d2');
+				const delBtn = row.querySelector('.rule-del');
+
+				opSel.value = op || 'ON_OR_BEFORE';
+				d1Input.value = d1 || '';
+				d2Input.value = d2 || '';
+				syncBetweenVisibility(row, opSel);
+
+				opSel.addEventListener('change', () => {
+					syncBetweenVisibility(row, opSel);
+					refreshPreview();
+				});
+
+				[d1Input, d2Input].forEach(inp => inp.addEventListener('change', () => {
+					updateDateRuleControls();
+					refreshPreview();
+				}));
+
+				delBtn.addEventListener('click', () => {
+					if (delBtn.disabled) return;
+					const rows = dateRulesList.querySelectorAll('.date-rule-row');
+					if (rows.length <= 1) {
+						d1Input.value = '';
+						d2Input.value = '';
+					} else {
+						row.remove();
+					}
+					updateDateRuleControls();
+					refreshPreview();
+				});
+
+				dateRulesList.appendChild(row);
+				updateDateRuleControls();
+			}
+
 			function buildPayload() {
 				const divVal = document.getElementById('divisionSelect').value;
-				const ageVal = document.getElementById('minChallanAgeDays').value;
-				const maxVal = document.getElementById('maxPendingRupees').value;
+				const ageRowHidden = document.getElementById('ageRow').style.display === 'none';
+				const ageMode = document.getElementById('ageModeSelect').value;
+				const ageVal = (!ageRowHidden && ageMode === 'days') ? document.getElementById('minChallanAgeDays').value : '';
+				const beforeVal = (!ageRowHidden && ageMode === 'date') ? document.getElementById('minIssuedBefore').value : '';
+				const amountRules = [];
+				amountRulesList.querySelectorAll('.amt-rule-row').forEach(r => {
+					const op = r.querySelector('.amt-op').value;
+					const v1Str = r.querySelector('.amt-v1').value;
+					const v2Str = r.querySelector('.amt-v2').value;
+					const v1 = v1Str === '' ? 0 : Number(v1Str);
+					amountRules.push({
+						op: op,
+						value1: v1,
+						value2: op === 'BETWEEN' ? (v2Str === '' ? v1 : Number(v2Str)) : null
+					});
+				});
+				const issuedRules = [];
+				dateRulesList.querySelectorAll('.date-rule-row').forEach(r => {
+					const op = r.querySelector('.date-op').value;
+					const d1 = r.querySelector('.date-d1').value;
+					const d2 = r.querySelector('.date-d2').value;
+					if (d1 && (op !== 'BETWEEN' || d2)) {
+						issuedRules.push({
+							op: op,
+							date1: d1,
+							date2: op === 'BETWEEN' ? d2 : null
+						});
+					}
+				});
 				return {
-					min_pending_rupees: Number(document.getElementById('minPendingRupees').value || 0),
-					max_pending_rupees: maxVal === '' ? null : Number(maxVal),
+					amount_rules: amountRules,
 					min_challan_age_days: ageVal === '' ? null : Number(ageVal),
-					issued_from: document.getElementById('issuedFrom').value || null,
-					issued_to: document.getElementById('issuedTo').value || null,
+					min_issued_before: beforeVal || null,
+					issued_rules: issuedRules,
 					divisions: divVal ? [divVal] : [],
 					vehicle_type: document.getElementById('vehicleTypeSelect').value || null,
 					offence_code: document.getElementById('offenceSelect').value || null,
@@ -299,11 +598,27 @@
 				};
 			}
 
+			function formatAmountRulesLabel(rules) {
+				if (!rules || rules.length === 0) return 'Pending ₹300+';
+				return 'Pending ' + rules.map(r => {
+					const v1 = '₹' + fmtNum(r.value1);
+					switch (r.op) {
+						case 'BETWEEN': return v1 + '–₹' + fmtNum(r.value2);
+						case 'EQUALS': return '= ' + v1;
+						case 'AT_LEAST': return v1 + '+';
+						case 'MORE_THAN': return '> ' + v1;
+						case 'AT_MOST': return '≤ ' + v1;
+						case 'LESS_THAN': return '< ' + v1;
+						default: return v1 + '+';
+					}
+				}).join(', ');
+			}
+
 			async function refreshPreview() {
 				const payload = buildPayload();
-				document.getElementById('wfMinLabel').textContent = payload.max_pending_rupees != null
-					? 'Pending ₹' + fmtNum(payload.min_pending_rupees) + ' – ₹' + fmtNum(payload.max_pending_rupees)
-					: 'Pending ₹' + fmtNum(payload.min_pending_rupees) + ' or more';
+				if (!nameEdited) nameInput.value = suggestName(payload);
+				
+				document.getElementById('wfMinLabel').textContent = formatAmountRulesLabel(payload.amount_rules);
 				const res = await fetch(previewUrl, {
 					method: 'POST',
 					headers: postHeaders(),
@@ -357,32 +672,42 @@
 				btn.addEventListener('click', () => {
 					document.querySelectorAll('.camp-chip').forEach(b => b.classList.remove('active'));
 					btn.classList.add('active');
-					document.getElementById('minPendingRupees').value = btn.dataset.amt;
+					const firstRow = amountRulesList.querySelector('.amt-rule-row');
+					if (firstRow) {
+						const opSel = firstRow.querySelector('.amt-op');
+						opSel.value = 'AT_LEAST';
+						syncBetweenVisibility(firstRow, opSel);
+						firstRow.querySelector('.amt-v1').value = btn.dataset.amt;
+						firstRow.querySelector('.amt-v2').value = '';
+					}
 					refreshPreview();
 				});
 			});
+
+			document.getElementById('addAmountRuleLink').addEventListener('click', () => addAmountRuleRow('AT_LEAST', '', ''));
+			document.getElementById('addDateRuleLink').addEventListener('click', () => addDateRuleRow('ON_OR_BEFORE', '', ''));
 
 			let debounceTimer = null;
 			function schedulePreview() {
 				clearTimeout(debounceTimer);
 				debounceTimer = setTimeout(refreshPreview, 250);
 			}
-			['minPendingRupees', 'maxPendingRupees', 'minChallanAgeDays'].forEach(id =>
-				document.getElementById(id).addEventListener('input', schedulePreview));
-			['divisionSelect', 'vehicleTypeSelect', 'offenceSelect', 'languageSelect', 'sourceSelect',
-				'issuedFrom', 'issuedTo',
+			document.getElementById('minChallanAgeDays').addEventListener('input', schedulePreview);
+			document.getElementById('ageModeSelect').addEventListener('change', (e) => {
+				const isDate = e.target.value === 'date';
+				document.getElementById('ageDaysWrap').hidden = isDate;
+				document.getElementById('ageDateWrap').hidden = !isDate;
+				refreshPreview();
+			});
+			document.getElementById('startAt').addEventListener('change', refreshPreview);
+			
+			['minIssuedBefore', 'divisionSelect', 'vehicleTypeSelect', 'offenceSelect', 'languageSelect', 'sourceSelect',
 				'exInvalid', 'exDnd', 'exOptedOut', 'exDispute', 'exPaid48h', 'exHoldout']
 				.forEach(id => document.getElementById(id).addEventListener('change', refreshPreview));
 
-			document.getElementById('clearIssuedRangeBtn').addEventListener('click', () => {
-				document.getElementById('issuedRangeRow').hidden = true;
-				document.getElementById('issuedFrom').value = '';
-				document.getElementById('issuedTo').value = '';
-				refreshPreview();
-			});
-
 			document.getElementById('clearAgeBtn').addEventListener('click', () => {
 				document.getElementById('minChallanAgeDays').value = '';
+				document.getElementById('minIssuedBefore').value = '';
 				refreshPreview();
 			});
 			document.getElementById('clearDivBtn').addEventListener('click', () => {
@@ -408,6 +733,15 @@
 					refreshPreview();
 				});
 			});
+			
+			function suggestName(payload) {
+				const startVal = document.getElementById('startAt').value;
+				const d = startVal ? new Date(startVal) : new Date();
+				const month = d.toLocaleString('en-IN', { month: 'long' });
+				return month + ' recovery · ' + formatAmountRulesLabel(payload.amount_rules).replace('Pending ', '');
+			}
+			
+			
 
 			async function saveDraftRequest() {
 				const res = await fetch(draftUrl, {
@@ -418,10 +752,15 @@
 						id: draftId,
 						name: document.getElementById('campaignName').value,
 						startAt: document.getElementById('startAt').value,
-						audience: buildPayload()
+						audience: buildPayload(),
+						audience_rule_set_id: document.getElementById('ruleSetId').value
+						? Number(document.getElementById('ruleSetId').value) : null
 					})
 				});
-				if (!res.ok) return null;
+				if (!res.ok) {
+					window.showToast('Could not save the draft. Please check the filters and try again.', 'error');
+					return null;
+				}
 				const saved = await res.json();
 				draftId = saved.id;
 				return saved;
@@ -432,6 +771,7 @@
 				if (saved) {
 					const st = document.getElementById('draftStatus');
 					st.textContent = 'Draft #' + saved.id + ' saved (' + saved.name + ').';
+					window.showToast('Draft #' + saved.id + ' saved.');
 					st.hidden = false;
 				}
 			});
@@ -449,13 +789,110 @@
 					const launched = await res.json();
 					const st = document.getElementById('draftStatus');
 					st.textContent = 'Campaign #' + launched.id + ' launched (' + launched.status + ').';
+					window.showToast('Campaign #' + launched.id + ' launched.');
 					st.hidden = false;
+				} else {
+					window.showToast('Could not launch the campaign. Please try again.', 'error');
 				}
 			});
+			
+			document.getElementById('nextJourneyBtn').addEventListener('click', async () => {
+				const saved = await saveDraftRequest();
+				if (!saved) return;
+				const campaignsUrl = /*[[@{/admin/campaigns}]]*/ '/admin/campaigns';
+				window.location.href = campaignsUrl + '/' + encodeURIComponent(saved.id) + '/journey';
+			});
+			
+			window.collectFilterState = buildPayload;
 
-			refreshPreview();
+			window.applyFilterState = function (s) {
+				amountRulesList.innerHTML = '';
+				const rawAmt = s.amount_rules || s.amountRules;
+				const amt = (rawAmt && rawAmt.length) ? rawAmt : [{ op: 'AT_LEAST', value1: 300, value2: null }];
+				amt.forEach(r => addAmountRuleRow(r.op, r.value1, r.value2));
+
+				dateRulesList.innerHTML = '';
+				const rawIssued = s.issued_rules || s.issuedRules;
+				if (rawIssued && rawIssued.length) {
+					rawIssued.forEach(r => addDateRuleRow(r.op, r.date1, r.date2));
+				} else {
+					addDateRuleRow('ON_OR_BEFORE', '', '');
+				}
+
+				// quick-pick chip
+				document.querySelectorAll('.camp-chip').forEach(b => b.classList.remove('active'));
+				if (amt.length === 1 && amt[0].op === 'AT_LEAST') {
+					document.querySelector('.camp-chip[data-amt="' + amt[0].value1 + '"]')?.classList.add('active');
+				}
+
+				// oldest-challan row
+				const ageRow = document.getElementById('ageRow');
+				const hasDays = s.min_challan_age_days != null;
+				const hasDate = !!s.min_issued_before;
+				ageRow.style.display = (hasDays || hasDate) ? '' : 'none';
+				document.getElementById('ageModeSelect').value = hasDate ? 'date' : 'days';
+				document.getElementById('ageDaysWrap').hidden = hasDate;
+				document.getElementById('ageDateWrap').hidden = !hasDate;
+				document.getElementById('minChallanAgeDays').value = hasDays ? s.min_challan_age_days : '';
+				document.getElementById('minIssuedBefore').value = s.min_issued_before || '';
+
+				document.getElementById('divisionSelect').value = (s.divisions && s.divisions[0]) || '';
+
+				const extras = [
+					{ sel: 'vehicleTypeSelect', row: 'vehicleTypeRow', val: s.vehicle_type },
+					{ sel: 'offenceSelect', row: 'offenceRow', val: s.offence_code },
+					{ sel: 'languageSelect', row: 'languageRow', val: s.language },
+					{ sel: 'sourceSelect', row: 'sourceRow', val: s.source }
+				];
+				extras.forEach(x => {
+					document.getElementById(x.sel).value = x.val || '';
+					document.getElementById(x.row).hidden = !x.val;
+				});
+
+				const excl = [
+					{ id: 'exInvalid', val: s.exclude_invalid_mobile },
+					{ id: 'exDnd', val: s.exclude_dnd },
+					{ id: 'exOptedOut', val: s.exclude_opted_out },
+					{ id: 'exDispute', val: s.exclude_open_dispute },
+					{ id: 'exPaid48h', val: s.exclude_paid_last48h },
+					{ id: 'exHoldout', val: s.exclude_holdout5_pct }
+				];
+				excl.forEach(x => {
+					document.getElementById(x.id).checked = x.val !== false;
+				});
+
+				refreshPreview();
+			};
+
+			if (initialFilter) {
+				window.applyFilterState(initialFilter);
+			} else {
+				addAmountRuleRow('AT_LEAST', 300, null);
+				addDateRuleRow('ON_OR_BEFORE', '', '');
+				refreshPreview();
+			}
+
+			function syncQuickPick() {
+				const rows = amountRulesList.querySelectorAll('.amt-rule-row');
+				let match = null;
+				if (rows.length === 1 && rows[0].querySelector('.amt-op').value === 'AT_LEAST') {
+					match = String(Number(rows[0].querySelector('.amt-v1').value));
+				}
+				document.querySelectorAll('.camp-chip').forEach(b =>
+					b.classList.toggle('active', match !== null && b.dataset.amt === match));
+			}
+			amountRulesList.addEventListener('input', syncQuickPick);
+			amountRulesList.addEventListener('change', syncQuickPick);
+
+			// After Back, the browser restores field values without firing events, so recalculate.
+			window.addEventListener('pageshow', () => {
+				syncQuickPick();
+				refreshPreview();
+				setTimeout(() => { syncQuickPick(); refreshPreview(); }, 300);
+			});
 		})();
 	</script>
+	<script th:src="@{/js/ruleset.js}"></script>
 </body>
 
 </html>

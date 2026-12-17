@@ -81,4 +81,13 @@ public interface CampaignAudienceRepository extends JpaRepository<CampaignAudien
 			)
 			""", nativeQuery = true)
 	int markPaidWhenAllChallansSettled(@Param("challanIds") Long[] challanIds);
+	
+	@Query(value = """
+	        SELECT CAST(COALESCE(SUM(cac.amount_paise), 0) AS BIGINT)
+	        FROM campaign_audience_challan cac
+	        JOIN challan c ON c.id = cac.challan_id
+	        WHERE cac.audience_id = :audienceId
+	          AND c.status = 'PENDING'
+	        """, nativeQuery = true)
+	long pendingPaiseForAudience(@Param("audienceId") Long audienceId);
 }

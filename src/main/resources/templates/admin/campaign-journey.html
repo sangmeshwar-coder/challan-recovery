@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<meta name="_csrf" th:content="${_csrf?.token}">
+	<meta name="_csrf_header" th:content="${_csrf?.headerName}">
+	<title>Plan the journey - Challan Recovery Admin</title>
+
+	<link rel="stylesheet" th:href="@{/css/admin.css}">
+	<link rel="stylesheet" th:href="@{/css/sidebar.css}">
+	<link rel="stylesheet" th:href="@{/css/access.css}">
+	<link rel="stylesheet" th:href="@{/css/journey.css}">
+</head>
+
+<body class="app-shell">
+
+	<div th:replace="~{admin/fragments :: sidebar}"></div>
+
+	<main class="ua-page jr-page" id="jrRoot"
+		th:attr="data-campaign-id=${campaign.id},data-editable=${editable},data-audience=${campaign.estimatedAudience},data-base=@{/admin/campaigns}">
+
+		<div class="ua-head">
+			<div>
+				<div class="ua-hint">Campaigns / <span th:text="${campaign.name}">Campaign</span></div>
+				<h1>Plan the journey</h1>
+			</div>
+			<div class="ua-tools">
+				<button type="button" class="ua-btn" id="jrBack">← Audience</button>
+				<button type="button" class="ua-btn" id="jrReset">Reset to default</button>
+				<button type="button" class="ua-btn" id="jrSave">Save journey</button>
+				<button type="button" class="ua-btn primary" id="jrNext">Next: bot call rules →</button>
+			</div>
+		</div>
+
+		<!--<div class="jr-stepper">
+			<div class="jr-step">1 · Audience &amp; amount filter</div>
+			<div class="jr-step active">2 · Journey: SMS → WhatsApp → bot call</div>
+			<div class="jr-step">3 · Bot call rules</div>
+			<div class="jr-step">4 · Review &amp; launch</div>
+		</div>-->
+
+		<p class="jr-banner" id="jrFrozen" hidden>This campaign is already launched. Its journey is frozen and can only be viewed.</p>
+		<p class="ua-hint" id="jrStatus" role="status"></p>
+		<ul class="jr-errors" id="jrErrors" hidden></ul>
+
+		<div class="jr-layout">
+			<section class="jr-board">
+				<div class="jr-toolbar" id="jrToolbar">
+					<span class="jr-toolbar-label">Add step:</span>
+					<button type="button" class="jr-add" data-type="SMS">SMS</button>
+					<button type="button" class="jr-add" data-type="WHATSAPP">WhatsApp</button>
+					<button type="button" class="jr-add" data-type="BOT_CALL">Bot call</button>
+					<button type="button" class="jr-add" data-type="WAIT">Wait</button>
+					<button type="button" class="jr-add" data-type="DECISION">◇ Decision</button>
+					<button type="button" class="jr-add" data-type="EXIT">Exit</button>
+					<span class="jr-zoom">
+						<button type="button" class="jr-add" id="jrZoomOut" title="Zoom out">−</button>
+						<button type="button" class="jr-add" id="jrFit" title="Fit the whole journey in view">Fit</button>
+						<button type="button" class="jr-add" id="jrZoomIn" title="Zoom in">+</button>
+					</span>
+					<span class="jr-illus">Numbers are estimates · <b>Illustrative</b></span>
+				</div>
+				<div class="jr-canvas-hint">Drag the background to move · Ctrl + scroll to zoom · click a box to edit</div>
+				<div class="jr-canvas" id="jrCanvas">
+					<div class="jr-sizer" id="jrSizer">
+						<div class="jr-stage" id="jrStage"></div>
+					</div>
+				</div>
+			</section>
+
+			<aside class="jr-panel" id="jrPanel" aria-live="polite"></aside>
+		</div>
+	</main>
+
+	<script th:src="@{/js/journey.js}"></script>
+</body>
+
+</html>

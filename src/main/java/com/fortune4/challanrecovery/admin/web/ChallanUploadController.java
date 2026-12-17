@@ -33,6 +33,7 @@ import com.fortune4.challanrecovery.imports.service.SyncService;
 import com.fortune4.challanrecovery.imports.service.UserFileImportService;
 
 @Controller
+@AdminPanelController
 @RequestMapping("/admin/data-sync")
 public class ChallanUploadController {
 

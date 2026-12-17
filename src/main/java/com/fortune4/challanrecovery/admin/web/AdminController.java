@@ -30,6 +30,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 @Controller
+@AdminPanelController
 @RequestMapping("/admin")
 public class AdminController {
 	private static final int EXPORT_MAX_ROWS = 10_000;

@@ -14,11 +14,10 @@ import com.fortune4.challanrecovery.admin.repository.AppUserRepository;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-@ControllerAdvice(basePackages = { "com.fortune4.challanrecovery.admin.web",
-		"com.fortune4.challanrecovery.campaign.web" })
+@ControllerAdvice(annotations = AdminPanelController.class)
 public class NavAdvice {
 
-	private final AppUserRepository users; // same type your controller uses
+	private final AppUserRepository users;
 
 	public NavAdvice(AppUserRepository users) {
 		this.users = users;

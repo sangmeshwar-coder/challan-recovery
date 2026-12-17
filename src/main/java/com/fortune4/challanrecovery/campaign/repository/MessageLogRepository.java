@@ -25,12 +25,16 @@ public interface MessageLogRepository extends JpaRepository<MessageLog, Long> {
 			""", nativeQuery = true)
 	long countRecentMessagesForUser(@Param("userId") String userId, @Param("since") Instant since);
 
+	Optional<MessageLog> findFirstByAudienceIdAndCycleNoOrderByIdDesc(Long audienceId, int cycleNo);
+
 	@Query(value = """
-			SELECT COUNT(*)
-			FROM message_log
-			WHERE audience_id = :audienceId
-			  AND step = :step
-			  AND status = 'FAILED'
-			""", nativeQuery = true)
-	long countFailedAttempts(@Param("audienceId") Long audienceId, @Param("step") int step);
+	        SELECT COUNT(*)
+	        FROM message_log
+	        WHERE audience_id = :audienceId
+	          AND node_id = :nodeId
+	          AND cycle_no = :cycleNo
+	          AND status = 'FAILED'
+	        """, nativeQuery = true)
+	long countFailedAttemptsForNode(@Param("audienceId") Long audienceId,
+	        @Param("nodeId") String nodeId, @Param("cycleNo") int cycleNo);
 }

@@ -88,4 +88,13 @@ public class Campaign {
 
 	@Column(name = "updated_at", nullable = false, insertable = false, updatable = false)
 	private Instant updatedAt;
+	
+	@Column(name = "audience_rule_set_id")
+	private Long audienceRuleSetId;
+
+	@JdbcTypeCode(SqlTypes.JSON)
+	@Column(columnDefinition = "jsonb")
+	private String audienceRules;
+
+	// getters and setters
 }
