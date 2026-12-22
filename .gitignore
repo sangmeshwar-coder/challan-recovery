@@ -34,3 +34,6 @@ build/
 
 # Application logs
 logs/
+
+# Local environment secrets
+.env
