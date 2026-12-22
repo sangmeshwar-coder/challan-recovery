@@ -9,7 +9,9 @@ import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.fortune4.challanrecovery.campaign.config.CampaignOverviewLog;
 import com.fortune4.challanrecovery.campaign.config.CampaignProperties;
+import com.fortune4.challanrecovery.campaign.config.CampaignRunLog;
 import com.fortune4.challanrecovery.campaign.entity.CampaignAudience;
 import com.fortune4.challanrecovery.campaign.enums.AudienceState;
 import com.fortune4.challanrecovery.campaign.enums.CampaignStatus;
@@ -49,56 +51,74 @@ public class CampaignSendService {
 		if (due.isEmpty()) {
 			return 0;
 		}
+		CampaignRunLog.batchStart(due.size());
 
 		int processed = 0;
+		int sentCount = 0;
 		Set<Long> started = new HashSet<>();
 		long minIntervalMs = props.sending().ratePerSecond() > 0 ? Math.max(1L, 1000L / props.sending().ratePerSecond())
 				: 0L;
 
 		for (CampaignAudience audience : due) {
-			if (started.add(audience.getCampaignId())) {
-				markRunning(audience.getCampaignId());
-			}
-			boolean sent = processSingle(audience);
-			processed++;
-			if (sent && minIntervalMs > 0 && processed < due.size()) {
-				try {
-					Thread.sleep(minIntervalMs);
-				} catch (InterruptedException ie) {
-					Thread.currentThread().interrupt();
-					break;
+			CampaignRunLog.bind(audience.getCampaignId());
+			try {
+				if (started.add(audience.getCampaignId())) {
+					markRunning(audience.getCampaignId());
 				}
+				boolean sent = processSingle(audience);
+				processed++;
+				if (sent) {
+					sentCount++;
+				}
+				if (sent && minIntervalMs > 0 && processed < due.size()) {
+					try {
+						Thread.sleep(minIntervalMs);
+					} catch (InterruptedException ie) {
+						Thread.currentThread().interrupt();
+						break;
+					}
+				}
+			} finally {
+				CampaignRunLog.unbind();
 			}
 		}
+		CampaignRunLog.batchEnd(processed, sentCount);
 		return processed;
 	}
 
 	/** Returns true if a message or call was handed to a provider (used for rate limiting). */
 	public boolean processSingle(CampaignAudience audience) {
 		if (audience.isHoldout() || audience.getExclusionReason() != null) {
-			finish(audience, AudienceState.EXCLUDED);
+			finish(audience, AudienceState.EXCLUDED,
+					audience.isHoldout() ? "holdout (no-reminder group)" : "excluded: " + audience.getExclusionReason());
 			return false;
 		}
 
 		if (audiences.countPendingChallansForAudience(audience.getId()) == 0) {
-			finish(audience, AudienceState.PAID);
+			finish(audience, AudienceState.PAID, "no pending challans left");
 			return false;
 		}
 
-		Optional<Citizen> citizenOpt = citizens.findById(audience.getUserId());
-		if (citizenOpt.isEmpty() || !citizenOpt.get().isMobileValid() || citizenOpt.get().isOptedOut()
-				|| citizenOpt.get().isDndRegistered()) {
-			finish(audience, AudienceState.STOPPED);
+		Citizen c = citizens.findById(audience.getUserId()).orElse(null);
+		String stopReason = c == null ? "citizen not found"
+				: !c.isMobileValid() ? "invalid mobile"
+				: c.isOptedOut() ? "opted out"
+				: c.isDndRegistered() ? "DND registered"
+				: null;
+		if (stopReason != null) {
+			finish(audience, AudienceState.STOPPED, stopReason);
 			return false;
 		}
-
-		return engine.step(audience, citizenOpt.get(), Instant.now());
+		return engine.step(audience, c, Instant.now());
 	}
 
-	private void finish(CampaignAudience audience, AudienceState state) {
+	private void finish(CampaignAudience audience, AudienceState state, String reason) {
 		audience.setState(state);
 		audience.setNextActionAt(null);
 		audiences.save(audience);
+		CampaignRunLog.finished(audience.getId(), state.name(), reason);
+		CampaignOverviewLog.ended(audience.getCampaignId(), audience.getCycleNo(), audience.getCurrentNodeId(),
+				state.name());
 	}
 
 	private void markRunning(Long campaignId) {
@@ -106,6 +126,7 @@ public class CampaignSendService {
 			if (c.getStatus() == CampaignStatus.SCHEDULED) {
 				c.setStatus(CampaignStatus.RUNNING);
 				campaigns.save(c);
+				CampaignRunLog.running();
 			}
 		});
 	}

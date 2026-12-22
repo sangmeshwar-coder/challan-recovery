@@ -2,7 +2,6 @@ package com.fortune4.challanrecovery.campaign.journey.service;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -11,9 +10,12 @@ import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import com.fortune4.challanrecovery.campaign.config.CampaignOverviewLog;
 import com.fortune4.challanrecovery.campaign.config.CampaignProperties;
+import com.fortune4.challanrecovery.campaign.config.CampaignRunLog;
 import com.fortune4.challanrecovery.campaign.entity.CampaignAudience;
 import com.fortune4.challanrecovery.campaign.entity.MessageLog;
 import com.fortune4.challanrecovery.campaign.enums.AudienceState;
@@ -56,6 +58,10 @@ public class JourneyEngine {
 	private static final Duration NO_SENDER_RECHECK = Duration.ofMinutes(15);
 	private static final String PAYMENT_SOURCE = "payments";
 
+	/** Test-only: 1440 turns 1 day into 1 minute. Keep at 1 in production. */
+	@Value("${campaign.journey.time-divisor:1}")
+	private long timeDivisor;
+
 	/** Where the last message of the cycle stands, as seen by a status decision. */
 	enum MsgState {
 		PENDING, FAILED, EXPIRED, DELIVERED, READ
@@ -82,6 +88,19 @@ public class JourneyEngine {
 		this.syncRuns = syncRuns;
 	}
 
+	private Duration scaled(Duration d) {
+		return timeDivisor > 1 ? d.dividedBy(timeDivisor) : d;
+	}
+
+	/** Channel recorded in message_log: what the journey step is, not which provider carried it. */
+	private static ContactChannel logicalChannel(NodeType t) {
+		return switch (t) {
+		case WHATSAPP -> ContactChannel.WHATSAPP;
+		case BOT_CALL -> ContactChannel.VOICE;
+		default -> ContactChannel.SMS;
+		};
+	}
+
 	/** Returns true if a message or call was handed to a provider. */
 	public boolean step(CampaignAudience a, Citizen citizen, Instant now) {
 		JourneyDef j = journeys.frozen(a.getCampaignId());
@@ -92,9 +111,11 @@ public class JourneyEngine {
 				a.setState(AudienceState.STOPPED);
 				a.setNextActionAt(null);
 				audiences.save(a);
+				CampaignRunLog.finished(a.getId(), "STOPPED", "started before journeys existed");
 				return false;
 			}
 			a.setCurrentNodeId(j.start());
+			CampaignOverviewLog.entered(a.getCampaignId(), a.getCycleNo(), j.start());
 			a.setNodeEnteredAt(now);
 			if (a.getCycleStartedAt() == null) {
 				a.setCycleStartedAt(now);
@@ -103,9 +124,11 @@ public class JourneyEngine {
 
 		NodeDef node = j.node(a.getCurrentNodeId());
 		if (node == null) {
+			CampaignRunLog.finished(a.getId(), "FAILED", "journey step '" + a.getCurrentNodeId() + "' not found");
 			fail(a, "Journey step '" + a.getCurrentNodeId() + "' not found");
 			return false;
 		}
+		CampaignRunLog.node(a.getId(), node.id(), node.type().name(), "mobile=" + CampaignRunLog.mask(citizen.getMobile()));
 
 		switch (node.type()) {
 		case SMS, WHATSAPP, BOT_CALL -> {
@@ -123,24 +146,32 @@ public class JourneyEngine {
 	private boolean send(CampaignAudience a, Citizen citizen, JourneyDef j, NodeDef node, Instant now) {
 		ContactChannel channel = channelFor(node.type());
 
-		if (channel == ContactChannel.WHATSAPP && !citizen.isWhatsappCapable()) {
-			log.debug("Audience {} is not on WhatsApp; skipping step {}", a.getId(), node.id());
+		if (node.type() == NodeType.WHATSAPP && !citizen.isWhatsappCapable()) {
+			CampaignRunLog.event(a.getId(), "SKIP", "node=" + node.id() + " not on WhatsApp");
+			CampaignOverviewLog.skipped(a.getCampaignId(), a.getCycleNo(), node.id());
 			moveTo(a, j, node.next(), null, now);
 			return false;
 		}
 		if (!window.isAllowed(now)) {
-			defer(a, window.nextAllowed(now));
+			Instant next = window.nextAllowed(now);
+			CampaignRunLog.event(a.getId(), "DEFER", "node=" + node.id() + " outside sending hours until " + next);
+			CampaignOverviewLog.deferred(a.getCampaignId(), a.getCycleNo(), node.id());
+			defer(a, next);
 			return false;
 		}
 		int weeklyCap = props.sending().weeklyCap();
 		if (weeklyCap > 0 && messageLogs.countRecentMessagesForUser(a.getUserId(),
-				now.minus(7, ChronoUnit.DAYS)) >= weeklyCap) {
-			defer(a, window.nextAllowed(now.plus(1, ChronoUnit.DAYS)));
+				now.minus(scaled(Duration.ofDays(7)))) >= weeklyCap) {
+			Instant next = window.nextAllowed(now.plus(scaled(Duration.ofDays(1))));
+			CampaignRunLog.event(a.getId(), "DEFER", "node=" + node.id() + " weekly cap reached until " + next);
+			CampaignOverviewLog.deferred(a.getCampaignId(), a.getCycleNo(), node.id());
+			defer(a, next);
 			return false;
 		}
 		MessageChannelSender sender = senders.get(channel);
 		if (sender == null) {
 			log.warn("No sender registered for channel {}", channel);
+			CampaignRunLog.event(a.getId(), "DEFER", "node=" + node.id() + " no sender for " + channel);
 			defer(a, now.plus(NO_SENDER_RECHECK));
 			return false;
 		}
@@ -151,6 +182,7 @@ public class JourneyEngine {
 				+ (failedBefore > 0 ? "-R" + failedBefore : "");
 
 		if (messageLogs.findByClientRef(clientRef).isPresent()) {
+			CampaignRunLog.event(a.getId(), "SKIP", "node=" + node.id() + " already sent ref=" + clientRef);
 			moveTo(a, j, node.next(), null, now);
 			return false;
 		}
@@ -158,12 +190,13 @@ public class JourneyEngine {
 		MessageLog row = new MessageLog();
 		row.setClientRef(clientRef);
 		row.setAudienceId(a.getId());
-		row.setChannel(channel);
+		row.setChannel(logicalChannel(node.type()));
 		row.setStep(Math.max(0, j.nodes().indexOf(node)));
 		row.setNodeId(node.id());
 		row.setCycleNo(cycle);
 		row.setStatus(MessageStatus.QUEUED);
 		row = messageLogs.saveAndFlush(row);
+		
 
 		long vehicleCount = audiences.countVehiclesForUser(a.getUserId());
 		String dueRupees = String.valueOf(Math.round(a.getPendingPaise() / 100.0));
@@ -180,6 +213,8 @@ public class JourneyEngine {
 			row.setProviderStatus(result.providerStatus());
 			row.setSentAt(now);
 			messageLogs.save(row);
+			CampaignRunLog.step(node.id(), channel.name(), a.getId(), a.getUserId(), a.getMobile(), result.providerMsgId());
+			CampaignOverviewLog.sent(a.getCampaignId(), a.getCycleNo(), node.id());
 			moveTo(a, j, node.next(), null, now);
 			return true;
 		}
@@ -187,19 +222,24 @@ public class JourneyEngine {
 		row.setStatus(MessageStatus.FAILED);
 		row.setFailureReason(result.failureReason());
 		messageLogs.save(row);
-
+		
 		long failures = failedBefore + 1;
+		CampaignOverviewLog.failedAttempt(a.getCampaignId(), a.getCycleNo(), node.id(), failures >= MAX_RETRIES);
+		CampaignRunLog.failed(node.id(), channel.name(), a.getId(), a.getMobile(),
+				result.failureReason() + " (attempt " + failures + "/" + MAX_RETRIES + ")");
+
 		if (failures >= MAX_RETRIES) {
 			log.warn("Step {} failed {} times for audience {}; continuing the journey", node.id(), failures, a.getId());
 			moveTo(a, j, node.next(), null, now);
 		} else {
 			long delaySec = result.retryAfterSeconds() != null ? result.retryAfterSeconds()
 					: RETRY_BACKOFF_MINUTES[(int) Math.min(failures - 1, RETRY_BACKOFF_MINUTES.length - 1)] * 60L;
-			defer(a, now.plusSeconds(delaySec));
+			defer(a, now.plus(scaled(Duration.ofSeconds(delaySec))));
 		}
 		return false;
 	}
 
+	/** Which sender carries the step. */
 	private ContactChannel channelFor(NodeType type) {
 		return switch (type) {
 		case WHATSAPP -> ContactChannel.WHATSAPP;
@@ -222,27 +262,31 @@ public class JourneyEngine {
 	private void decide(CampaignAudience a, Citizen citizen, JourneyDef j, NodeDef node, Instant now) {
 		boolean statusType = isStatusDecision(node);
 		Branch chosen;
+		String why;
 
 		if (statusType) {
 			if (Boolean.TRUE.equals(node.config().checkPaymentSync()) && paymentSyncStale(now)) {
-				defer(a, now.plus(SYNC_RECHECK));
+				CampaignRunLog.event(a.getId(), "DEFER", "node=" + node.id() + " payment sync stale, recheck");
+				defer(a, now.plus(scaled(SYNC_RECHECK)));
 				return;
 			}
 			Instant deadline = deadline(a, node, now);
 			MsgState state = messageState(a, node, now, deadline);
 			if (state == MsgState.PENDING) {
-				Instant next = now.plus(STATUS_POLL);
+				Instant next = now.plus(scaled(STATUS_POLL));
 				defer(a, next.isAfter(deadline) ? deadline : next);
 				return;
 			}
 			chosen = firstStatusMatch(node, state);
+			why = "messageState=" + state;
 		} else {
 			chosen = firstFieldMatch(a, node);
+			why = "fieldRule";
 		}
 
 		if (chosen == null) {
 			log.warn("No branch matched at step {} for audience {}; ending its journey", node.id(), a.getId());
-			finish(a, AudienceState.SENT);
+			finish(a, AudienceState.SENT, "no branch matched at " + node.id() + " (" + why + ")");
 			return;
 		}
 
@@ -251,10 +295,13 @@ public class JourneyEngine {
 		if (chosen.fallback() != null && chosen.fallback().cause() == FallbackCause.NOT_ON_WHATSAPP
 				&& targetNode != null && targetNode.type() == NodeType.WHATSAPP && !citizen.isWhatsappCapable()) {
 			target = chosen.fallback().to();
+			why += " fallback=NOT_ON_WHATSAPP";
 		}
 		Instant notBefore = chosen.afterDays() == null ? null
-				: cycleStart(a, now).plus(chosen.afterDays(), ChronoUnit.DAYS);
-		moveTo(a, j, target, notBefore, now);
+				: cycleStart(a, now).plus(scaled(Duration.ofDays(chosen.afterDays())));
+		CampaignRunLog.event(a.getId(), "DECISION", "node=" + node.id() + " " + why + " -> " + target
+				+ (notBefore != null ? " notBefore=" + notBefore : ""));
+		moveTo(a, j, target, notBefore, now, why);
 	}
 
 	static boolean isStatusDecision(NodeDef node) {
@@ -264,7 +311,7 @@ public class JourneyEngine {
 	private Instant deadline(CampaignAudience a, NodeDef node, Instant now) {
 		Instant entered = a.getNodeEnteredAt() != null ? a.getNodeEnteredAt() : now;
 		Integer hours = node.config().waitHours();
-		return entered.plus(hours != null ? hours : 0, ChronoUnit.HOURS);
+		return entered.plus(scaled(Duration.ofHours(hours != null ? hours : 0)));
 	}
 
 	private MsgState messageState(CampaignAudience a, NodeDef node, Instant now, Instant deadline) {
@@ -346,7 +393,7 @@ public class JourneyEngine {
 		}
 		Instant last = syncRuns.findFirstBySourceAndStatusOrderByStartedAtDesc(PAYMENT_SOURCE, SyncRunStatus.SUCCESS)
 				.map(SyncRun::getFinishedAt).orElse(null);
-		return last == null || last.isBefore(now.minus(maxHours, ChronoUnit.HOURS));
+		return last == null || last.isBefore(now.minus(Duration.ofHours(maxHours)));
 	}
 
 	// ---------- exit ----------
@@ -354,14 +401,15 @@ public class JourneyEngine {
 	private void exit(CampaignAudience a, JourneyDef j, NodeDef node, Instant now) {
 		ExitKind kind = node.config().exitKind() != null ? node.config().exitKind() : ExitKind.STOP;
 		switch (kind) {
-		case PAID -> finish(a, AudienceState.PAID);
-		case STOP -> finish(a, AudienceState.SENT);
+		case PAID -> finish(a, AudienceState.PAID, "exit node " + node.id() + ": paid");
+		case STOP -> finish(a, AudienceState.SENT, "exit node " + node.id() + ": journey complete");
 		case NEXT_CYCLE -> {
 			if (a.getCycleNo() >= j.maxCycles()) {
-				finish(a, AudienceState.SENT);
+				finish(a, AudienceState.SENT, "max cycles (" + j.maxCycles() + ") reached");
 				return;
 			}
-			Instant start = now.plus(j.cycleGapDays(), ChronoUnit.DAYS);
+			Instant start = now.plus(scaled(Duration.ofDays(j.cycleGapDays())));
+			CampaignOverviewLog.nextCycle(a.getCampaignId(), a.getCycleNo(), node.id(), j.start());
 			a.setCycleNo(a.getCycleNo() + 1);
 			a.setCycleStartedAt(start);
 			a.setCurrentNodeId(j.start());
@@ -370,6 +418,7 @@ public class JourneyEngine {
 			a.setNextActionAt(start);
 			a.setState(AudienceState.PENDING);
 			audiences.save(a);
+			CampaignRunLog.event(a.getId(), "NEXT_CYCLE", "cycle=" + a.getCycleNo() + " startsAt=" + start);
 		}
 		}
 	}
@@ -378,6 +427,10 @@ public class JourneyEngine {
 
 	/** Puts the person on the target step. It runs at notBefore (or now), later for waits and status checks. */
 	private void moveTo(CampaignAudience a, JourneyDef j, String targetId, Instant notBefore, Instant now) {
+		moveTo(a, j, targetId, notBefore, now, null);
+	}
+
+	private void moveTo(CampaignAudience a, JourneyDef j, String targetId, Instant notBefore, Instant now, String why) {
 		NodeDef target = targetId == null ? null : j.node(targetId);
 		if (target == null) {
 			fail(a, "Journey step '" + targetId + "' not found");
@@ -385,17 +438,20 @@ public class JourneyEngine {
 		}
 		Instant runAt = notBefore != null && notBefore.isAfter(now) ? notBefore : now;
 		if (target.type() == NodeType.WAIT && target.config().waitHours() != null) {
-			runAt = later(runAt, now.plus(target.config().waitHours(), ChronoUnit.HOURS));
+			runAt = later(runAt, now.plus(scaled(Duration.ofHours(target.config().waitHours()))));
 		}
 		if (target.type() == NodeType.DECISION && isStatusDecision(target)) {
-			runAt = later(runAt, now.plus(STATUS_POLL));
+			runAt = later(runAt, now.plus(scaled(STATUS_POLL)));
 		}
+		String from = a.getCurrentNodeId();
 		a.setCurrentNodeId(targetId);
 		a.setNodeEnteredAt(now);
 		a.setNextActionAt(runAt);
 		a.setState(AudienceState.PENDING);
 		a.setCurrentStep(Math.max(0, j.nodes().indexOf(target)));
 		audiences.save(a);
+		CampaignRunLog.event(a.getId(), "MOVE", from + " -> " + targetId + " (" + target.type() + ") runAt=" + runAt);
+		CampaignOverviewLog.moved(a.getCampaignId(), a.getCycleNo(), from, targetId, why);
 	}
 
 	private Instant cycleStart(CampaignAudience a, Instant now) {
@@ -411,14 +467,16 @@ public class JourneyEngine {
 		audiences.save(a);
 	}
 
-	private void finish(CampaignAudience a, AudienceState state) {
+	private void finish(CampaignAudience a, AudienceState state, String reason) {
 		a.setState(state);
 		a.setNextActionAt(null);
 		audiences.save(a);
+		CampaignRunLog.finished(a.getId(), state.name(), reason);
+		CampaignOverviewLog.ended(a.getCampaignId(), a.getCycleNo(), a.getCurrentNodeId(), state.name());
 	}
 
 	private void fail(CampaignAudience a, String reason) {
 		log.error("Audience {}: {}", a.getId(), reason);
-		finish(a, AudienceState.FAILED);
+		finish(a, AudienceState.FAILED, reason);
 	}
 }

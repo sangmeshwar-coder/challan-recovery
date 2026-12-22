@@ -28,8 +28,8 @@
 		READ_UNPAID: 'Read, not paid',
 		PAID: 'Paid (any time)'
 	};
-	const FIELD_LABEL = { TOTAL_PENDING_PAISE: 'Total pending (₹)', CHALLAN_COUNT: 'Number of challans' };
-	const OP_LABEL = { GTE: 'is at least', GT: 'is more than', LTE: 'is at most', LT: 'is less than', EQ: 'is exactly' };
+	// Statuses the admin can pick. PAID is fixed by the system and never offered in a dropdown.
+	const UI_STATUSES = ['DELIVERED_UNPAID', 'FAILED_OR_EXPIRED', 'NOT_DELIVERED_OR_NOT_READ', 'READ_UNPAID'];
 	const OP_SIGN = { GTE: '≥', GT: '>', LTE: '≤', LT: '<', EQ: '=' };
 	const EXIT_LABEL = { STOP: 'Stop reminders', PAID: 'Paid: all reminders stop', NEXT_CYCLE: 'Join the next cycle' };
 	const DEFAULT_LABEL = { SMS: 'SMS reminder', WHATSAPP: 'WhatsApp reminder', BOT_CALL: 'Voice reminder', WAIT: 'Wait', DECISION: 'Total pending ₹500 or more?', EXIT: 'Exit: stop' };
@@ -44,8 +44,7 @@
 	let dirty = false;
 	let estimates = new Map();
 	let panMoved = false;
-	let userScale = null; // null = fit the whole journey in the width available
-
+	let userScale = null; // null = fit the whole journey in view; +/- buttons set a fixed zoom
 	// ---------- small helpers ----------
 
 	function h(tag, props, ...kids) {
@@ -191,7 +190,9 @@
 		if (errs.length) cls.push('has-error');
 		if (orphan) cls.push('orphan');
 		const est = estimates.get(n.id);
+		const inLabel = orphan ? null : incomingLabel(n.id);
 		return h('button', { type: 'button', class: cls.join(' '), 'data-id': n.id, onclick: () => selectNode(n.id), title: errs.map((e) => e.message).join('\n') },
+			inLabel ? h('div', { class: 'jr-inlabel', text: inLabel }) : null,
 			h('div', { class: 'jr-tag', text: tag }),
 			h('div', { class: 'jr-title', text: n.label || n.id }),
 			h('div', { class: 'jr-sub', text: describe(n) }),
@@ -211,7 +212,7 @@
 		layers.forEach((layer) => {
 			const lanes = Math.max(1, ...layer.map((n) => edgesOf(n).length));
 			const row = h('div', { class: 'jr-layer' }, layer.map((n) => nodeCard(n, false)));
-			row.style.marginBottom = (44 + 18 * lanes) + 'px';
+			row.style.marginBottom = (24 + 14 * lanes) + 'px';
 			stage.append(row);
 		});
 		if (orphans.length) {
@@ -224,9 +225,9 @@
 
 	function currentScale() {
 		if (userScale) return userScale;
-		const natural = stage.offsetWidth || 1;
-		const avail = (canvas.clientWidth || 0) - 4;
-		return Math.max(0.45, Math.min(1, avail / natural));
+		const availW = (canvas.clientWidth || 0) - 4;
+		const availH = window.innerHeight - canvas.getBoundingClientRect().top - 12;
+		return Math.max(0.3, Math.min(1, availW / (stage.offsetWidth || 1), availH / (stage.offsetHeight || 1)));
 	}
 
 	function applyScale() {
@@ -281,7 +282,7 @@
 			if (!a || !b || b.top <= a.bottom) continue;
 			const slot = slots.get(e.from) || 0;
 			slots.set(e.from, slot + 1);
-			const ym = a.bottom + 16 + slot * 18;
+			const ym = a.bottom + 10 + slot * 14;
 			const target = byId(e.to);
 			const paid = target && target.type === 'EXIT' && cfg(target).exit_kind === 'PAID';
 			const path = document.createElementNS(ns, 'path');
@@ -289,7 +290,7 @@
 			path.setAttribute('class', 'jr-edge' + (e.kind === 'fallback' ? ' fallback' : '') + (paid ? ' paid' : ''));
 			path.setAttribute('marker-end', 'url(#jrArrow)');
 			svg.append(path);
-			if (e.label) {
+			if (e.label && !(e.kind === 'branch' && incomingLabel(e.to))) {
 				const t = document.createElementNS(ns, 'text');
 				t.setAttribute('class', 'jr-edge-label');
 				t.setAttribute('x', a.x === b.x ? a.x + 6 : (a.x + b.x) / 2);
@@ -429,16 +430,13 @@
 		c.branches = c.branches || [];
 		const status = isStatusDecision(n);
 		const out = [
-			field('Decision type', select([{ value: 'STATUS', label: 'Message delivery status' }, { value: 'FIELD', label: 'Pending amount / challans' }], status ? 'STATUS' : 'FIELD',
+			field('Check', select([{ value: 'STATUS', label: 'Message status' }, { value: 'FIELD', label: 'Amount due' }], status ? 'STATUS' : 'FIELD',
 				(v) => changeDecisionType(n, v)))];
 
 		if (status) {
 			out.push(
 				h('div', { class: 'jr-field' }, h('span', { class: 'jr-flabel', text: 'Wait for the delivery report up to' }),
-					h('div', { class: 'jr-inline' }, numInput(c.wait_hours, (v) => { c.wait_hours = v; touch(false); }, 1, 168), 'hours, then treat as expired')),
-				h('label', { class: 'jr-check' },
-					h('input', { type: 'checkbox', checked: c.check_payment_sync === true || undefined, onchange: (e) => { c.check_payment_sync = e.target.checked; touch(false); } }),
-					'Check payment sync before every branch'));
+					h('div', { class: 'jr-inline' }, numInput(c.wait_hours, (v) => { c.wait_hours = v; touch(false); }, 1, 168), 'hours, then treat as expired')));
 		}
 
 		const used = c.branches.map((b) => b.when && b.when.status).filter(Boolean);
@@ -449,7 +447,7 @@
 
 		const hasElse = c.branches.some((b) => !b.when);
 		const adders = [];
-		const freeStatuses = Object.keys(STATUS_LABEL).filter((s) => !used.includes(s));
+		const freeStatuses = UI_STATUSES.filter((s) => !used.includes(s));
 		if (status) {
 			adders.push(h('button', { type: 'button', class: 'jr-addbtn', text: '+ Add status branch', disabled: !freeStatuses.length || undefined, onclick: () => {
 				const code = freeStatuses[0];
@@ -459,7 +457,7 @@
 				touch(true);
 			} }));
 		} else {
-			adders.push(h('button', { type: 'button', class: 'jr-addbtn', text: '+ Add condition', onclick: () => {
+			adders.push(h('button', { type: 'button', class: 'jr-addbtn', text: '+ Add amount check', onclick: () => {
 				const nb = { when: { field: 'TOTAL_PENDING_PAISE', op: 'GTE', value: 50000 }, to: firstExitId() };
 				nb.label = autoLabel(nb);
 				const elseIdx = c.branches.findIndex((x) => !x.when);
@@ -475,15 +473,6 @@
 		}
 		out.push(h('div', { class: 'jr-inline' }, adders));
 
-		if (status && c.groups) {
-			const g = h('div', { class: 'jr-groups' }, h('h4', { text: 'Gateway codes in each group' }),
-				h('small', { text: 'Used once the SMS gateway reports raw codes. Comma separated.' }));
-			Object.keys(c.groups).forEach((key) => {
-				g.append(h('label', { text: key }, textInput((c.groups[key] || []).join(', '),
-					(v) => { c.groups[key] = v.split(',').map((s) => s.trim()).filter(Boolean); touch(false); })));
-			});
-			out.push(g);
-		}
 		return out;
 	}
 
@@ -504,7 +493,7 @@
 		const c = cfg(n);
 		const status = isStatusDecision(n);
 		if ((type === 'STATUS') === status) return;
-		if (!window.confirm('Changing the decision type replaces its branches. Continue?')) { renderPanel(); return; }
+		if (!window.confirm('Changing the check replaces its branches. Continue?')) { renderPanel(); return; }
 		const exit = firstExitId();
 		if (type === 'STATUS') {
 			c.wait_hours = 72;
@@ -533,42 +522,58 @@
 		if (!b.when) {
 			top.append(h('b', { text: 'Otherwise', class: 'jr-flabel' }));
 		} else if (b.when.status) {
-			const options = Object.keys(STATUS_LABEL)
-				.filter((s) => s === b.when.status || !usedStatuses.includes(s))
-				.map((s) => ({ value: s, label: STATUS_LABEL[s] }));
-			top.append(select(options, b.when.status, (v) => { b.when.status = v; b.label = autoLabel(b); touch(true); }));
+			if (b.when.status === 'PAID') {
+				top.append(h('b', { class: 'jr-flabel', text: STATUS_LABEL.PAID }));
+			} else {
+				const options = UI_STATUSES
+					.filter((s) => s === b.when.status || !usedStatuses.includes(s))
+					.map((s) => ({ value: s, label: STATUS_LABEL[s] }));
+				top.append(select(options, b.when.status, (v) => { b.when.status = v; b.label = autoLabel(b); touch(true); }));
+			}
 		} else {
-			const isMoney = b.when.field === 'TOTAL_PENDING_PAISE';
+			b.when.field = 'TOTAL_PENDING_PAISE';
+			b.when.op = 'GTE';
 			top.append(h('div', { class: 'jr-cond' },
-				select(Object.entries(FIELD_LABEL).map(([value, label]) => ({ value, label })), b.when.field, (v) => {
-					b.when.field = v; b.label = autoLabel(b); touch(true);
-				}),
-				select(Object.entries(OP_LABEL).map(([value, label]) => ({ value, label })), b.when.op, (v) => { b.when.op = v; b.label = autoLabel(b); touch(false); }),
+				h('span', { class: 'jr-bsub', text: 'Amount due is at least ₹' }),
 				h('input', {
-					type: 'number', min: 0, value: isMoney ? (b.when.value ?? 0) / 100 : (b.when.value ?? 0),
+					type: 'number', min: 0, value: (b.when.value ?? 0) / 100,
 					oninput: (e) => {
-						const raw = Number(e.target.value || 0);
-						b.when.value = isMoney ? Math.round(raw * 100) : Math.round(raw);
+						b.when.value = Math.round(Number(e.target.value || 0) * 100);
 						b.label = autoLabel(b); touch(false);
 					}
 				})));
 		}
 		top.append(h('button', { type: 'button', class: 'jr-rm', title: 'Remove branch', text: '✕', disabled: c.branches.length <= 1 || undefined, onclick: () => { c.branches.splice(i, 1); touch(true); } }));
 
-		const row = h('div', { class: 'jr-branch' }, top,
-			h('div', { class: 'jr-inline' }, h('span', { class: 'jr-bsub', text: 'then' }),
+		const row = h('div', { class: 'jr-branch' }, top);
+		const isPaidBranch = b.when && b.when.status === 'PAID';
+		const isExitTarget = target && target.type === 'EXIT';
+
+		if (isPaidBranch && isExitTarget) {
+			row.append(h('div', { class: 'jr-branch-paid', text: 'Exit · stop all reminders' }));
+		} else {
+			const targetLine = h('div', { class: 'jr-inline' },
 				select(targetOptions(n.id), b.to, (v) => {
 					b.to = v || undefined;
 					const t = v ? byId(v) : null;
 					if (!t || t.type !== 'WHATSAPP') b.fallback = undefined;
 					touch(true);
-				})),
-			h('div', { class: 'jr-inline' }, h('span', { class: 'jr-bsub', text: 'not before day' }),
-				numInput(b.after_days, (v) => { b.after_days = v; touch(false); }, 0, 365),
-				h('span', { class: 'jr-bsub', text: 'of the cycle (empty = straight away)' })));
+				}));
+			if (!isExitTarget) {
+				targetLine.append(
+					h('span', { class: 'jr-bsub', text: 'Day' }),
+					h('input', {
+						type: 'number', min: 0, max: 365, class: 'jr-day-input',
+						placeholder: '—',
+						value: b.after_days ?? '',
+						oninput: (e) => { b.after_days = e.target.value === '' ? undefined : Number(e.target.value); touch(false); }
+					}));
+			}
+			row.append(targetLine);
+		}
 
 		if (target && target.type === 'WHATSAPP') {
-			row.append(h('div', { class: 'jr-inline' }, h('span', { class: 'jr-bsub', text: 'If not on WhatsApp' }),
+			row.append(h('div', { class: 'jr-inline' }, h('span', { class: 'jr-bsub', text: 'If not on WhatsApp →' }),
 				select(targetOptions(n.id), b.fallback ? b.fallback.to : '', (v) => {
 					b.fallback = v ? { cause: 'NOT_ON_WHATSAPP', to: v } : undefined;
 					touch(false);
@@ -681,12 +686,18 @@
 		return false;
 	}
 
+	function centerScroll() {
+		canvas.scrollLeft = Math.max(0, Math.round((sizer.offsetWidth - canvas.clientWidth) / 2));
+		canvas.scrollTop = 0;
+	}
+
 	async function load() {
 		const res = await fetch(api + '/data', { credentials: 'same-origin' });
 		if (!res.ok) { setStatus('Could not load the journey.'); return; }
 		journey = await res.json();
 		selectedId = null;
 		renderCanvas();
+		centerScroll();
 		renderPanel();
 	}
 
@@ -742,6 +753,19 @@
 		const sr2 = sizer.getBoundingClientRect();
 		canvas.scrollLeft += sr2.left + px * ns - (cr.left + ax);
 		canvas.scrollTop += sr2.top + py * ns - (cr.top + ay);
+	}
+	
+	function incomingLabel(id) {
+		let label = null;
+		let count = 0;
+		for (const o of journey.nodes) {
+			for (const e of edgesOf(o)) {
+				if (e.to !== id) continue;
+				count++;
+				if (e.kind === 'branch' && e.label) label = e.label;
+			}
+		}
+		return count === 1 ? label : null;
 	}
 
 	// Ctrl (or Cmd) + mouse wheel zooms around the pointer; the plain wheel still scrolls.

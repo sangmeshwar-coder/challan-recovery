@@ -277,4 +277,7 @@ public interface CampaignRepository extends JpaRepository<Campaign, Long> {
 	Optional<Campaign> findSameDraft(@Param("name") String name,
 			@Param("filterJson") String filterJson,
 			@Param("ruleSetId") Long ruleSetId);
+	
+	@Query(value = "SELECT CAST(pg_advisory_xact_lock(hashtext(:key)) AS text)", nativeQuery = true)
+	String lockKey(@Param("key") String key);
 }

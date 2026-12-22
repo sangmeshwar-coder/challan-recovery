@@ -1,0 +1,35 @@
+<configuration>
+  <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+  <include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
+
+  <appender name="CAMPAIGN_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+    <file>logs/campaign-run.log</file>
+    <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+      <fileNamePattern>logs/campaign-run.%d{yyyy-MM-dd}.%i.log</fileNamePattern>
+      <maxFileSize>20MB</maxFileSize>
+      <maxHistory>14</maxHistory>
+    </rollingPolicy>
+    <encoder>
+      <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [c=%X{campaignId}] %msg%n</pattern>
+    </encoder>
+  </appender>
+
+  <logger name="CAMPAIGN_RUN" level="INFO" additivity="false">
+    <appender-ref ref="CAMPAIGN_FILE"/>
+  </logger>
+
+  <appender name="CAMPAIGN_OVERVIEW_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+    <file>logs/campaign-overview.log</file>
+    <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+      <fileNamePattern>logs/campaign-overview.%d{yyyy-MM-dd}.%i.log</fileNamePattern>
+      <maxFileSize>20MB</maxFileSize>
+      <maxHistory>14</maxHistory>
+    </rollingPolicy>
+    <encoder><pattern>%d{yyyy-MM-dd HH:mm:ss} %msg%n</pattern></encoder>
+  </appender>
+  <logger name="CAMPAIGN_OVERVIEW" level="INFO" additivity="false">
+    <appender-ref ref="CAMPAIGN_OVERVIEW_FILE"/>
+  </logger>
+
+  <root level="INFO"><appender-ref ref="CONSOLE"/></root>
+</configuration>

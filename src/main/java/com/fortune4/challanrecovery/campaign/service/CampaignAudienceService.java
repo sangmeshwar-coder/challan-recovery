@@ -10,10 +10,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.fortune4.challanrecovery.campaign.config.CampaignOverviewLog;
+import com.fortune4.challanrecovery.campaign.config.CampaignRunLog;
 import com.fortune4.challanrecovery.campaign.dto.AudiencePreviewRequest;
 import com.fortune4.challanrecovery.campaign.dto.AudiencePreviewRequest.AmountOp;
 import com.fortune4.challanrecovery.campaign.dto.AudiencePreviewRequest.AmountRule;
@@ -25,6 +29,7 @@ import com.fortune4.challanrecovery.campaign.entity.Campaign;
 import com.fortune4.challanrecovery.campaign.enums.CampaignStatus;
 import com.fortune4.challanrecovery.campaign.repository.CampaignRepository;
 import com.fortune4.challanrecovery.campaign.repository.CampaignRepository.AudienceSummaryProjection;
+import com.fortune4.challanrecovery.channel.whatsapp.client.WhatsAppClient;
 import com.fortune4.challanrecovery.common.error.ApiException;
 import com.fortune4.challanrecovery.campaign.journey.dto.JourneyDef;
 import com.fortune4.challanrecovery.campaign.journey.service.JourneyService;
@@ -35,6 +40,8 @@ import tools.jackson.databind.ObjectMapper;
 
 @Service
 public class CampaignAudienceService {
+	
+	private static final Logger log = LoggerFactory.getLogger(CampaignAudienceService.class);
 
 	public record AmountBound(Long lo, Long hi) {
 	}
@@ -151,6 +158,8 @@ public class CampaignAudienceService {
 	public Campaign saveDraft(Long id, String name, Instant startAt, Long audienceRuleSetId, AudiencePreviewRequest req) {
 		String finalName = name != null && !name.isBlank() ? name.trim() : "Untitled recovery campaign";
 		String filterJson = toJson(req);
+		
+		log.info("saveDraft id={} name={} ruleSet={} filter={}", id, finalName, audienceRuleSetId, filterJson);
 
 		Campaign campaign;
 		boolean existing;
@@ -159,6 +168,7 @@ public class CampaignAudienceService {
 					.orElseThrow(() -> new IllegalArgumentException("Campaign not found: " + id));
 			existing = true;
 		} else {
+			campaigns.lockKey(finalName + "|" + filterJson + "|" + audienceRuleSetId);
 			Optional<Campaign> same = campaigns.findSameDraft(finalName, filterJson, audienceRuleSetId);
 			campaign = same.orElseGet(Campaign::new);
 			existing = same.isPresent();
@@ -201,62 +211,72 @@ public class CampaignAudienceService {
 		if (campaign.getStatus() != CampaignStatus.DRAFT) {
 			return campaign;
 		}
+		CampaignRunLog.bind(campaignId);
+		try {
 
-		AudiencePreviewRequest req = parseFilter(campaign);
-		JourneyDef journey = journeyService.snapshotForLaunch(campaign);
-		List<AmountRule> amountRules = validateAndNormalizeAmountRules(req.amountRules());
-		List<DateRule> dateRules = validateAndNormalizeDateRules(req.issuedRules());
-
-		List<AmountBound> amountBounds = toAmountBounds(amountRules);
-		List<DateBound> dateBounds = toDateBounds(dateRules);
-
-		Instant now = Instant.now();
-		Instant minIssuedAt = resolveMinIssuedAt(req, now);
-		Instant cutoff48h = now.minus(48, ChronoUnit.HOURS);
-		Instant nextActionAt = campaign.getStartAt() != null ? campaign.getStartAt() : now;
-
-		boolean filterRanges = !dateBounds.isEmpty();
-		String rangesJson = toRangesJson(dateBounds);
-		String amountRangesJson = toAmountRangesJson(amountBounds);
-
-		boolean filterDivisions = req.divisions() != null && !req.divisions().isEmpty();
-		List<String> divisions = filterDivisions ? req.divisions() : List.of("__NONE__");
-
-		campaigns.insertAudienceSnapshot(
-				campaign.getId(),
-				nextActionAt,
-				minIssuedAt,
-				filterRanges,
-				rangesJson,
-				blankToNull(req.vehicleType()),
-				blankToNull(req.offenceCode()),
-				blankToNull(req.language()),
-				blankToNull(req.source()),
-				filterDivisions,
-				divisions,
-				cutoff48h,
-				amountRangesJson,
-				req.excludeInvalidMobile(),
-				req.excludeDnd(),
-				req.excludeOptedOut(),
-				req.excludePaidLast48h(),
-				req.excludeHoldout5Pct());
-
-		campaigns.insertAudienceChallans(
-				campaign.getId(),
-				minIssuedAt,
-				filterRanges,
-				rangesJson,
-				blankToNull(req.vehicleType()),
-				blankToNull(req.offenceCode()),
-				blankToNull(req.source()),
-				filterDivisions,
-				divisions);
-		campaigns.initJourneyState(campaign.getId(), journey.start());
-
-		campaign.setStatus(CampaignStatus.SCHEDULED);
-		campaign.setLaunchedAt(now);
-		return campaigns.save(campaign);
+			AudiencePreviewRequest req = parseFilter(campaign);
+			JourneyDef journey = journeyService.snapshotForLaunch(campaign);
+			List<AmountRule> amountRules = validateAndNormalizeAmountRules(req.amountRules());
+			List<DateRule> dateRules = validateAndNormalizeDateRules(req.issuedRules());
+	
+			List<AmountBound> amountBounds = toAmountBounds(amountRules);
+			List<DateBound> dateBounds = toDateBounds(dateRules);
+	
+			Instant now = Instant.now();
+			Instant minIssuedAt = resolveMinIssuedAt(req, now);
+			Instant cutoff48h = now.minus(48, ChronoUnit.HOURS);
+			Instant nextActionAt = campaign.getStartAt() != null ? campaign.getStartAt() : now;
+	
+			boolean filterRanges = !dateBounds.isEmpty();
+			String rangesJson = toRangesJson(dateBounds);
+			String amountRangesJson = toAmountRangesJson(amountBounds);
+	
+			boolean filterDivisions = req.divisions() != null && !req.divisions().isEmpty();
+			List<String> divisions = filterDivisions ? req.divisions() : List.of("__NONE__");
+	
+			campaigns.insertAudienceSnapshot(
+					campaign.getId(),
+					nextActionAt,
+					minIssuedAt,
+					filterRanges,
+					rangesJson,
+					blankToNull(req.vehicleType()),
+					blankToNull(req.offenceCode()),
+					blankToNull(req.language()),
+					blankToNull(req.source()),
+					filterDivisions,
+					divisions,
+					cutoff48h,
+					amountRangesJson,
+					req.excludeInvalidMobile(),
+					req.excludeDnd(),
+					req.excludeOptedOut(),
+					req.excludePaidLast48h(),
+					req.excludeHoldout5Pct());
+	
+			campaigns.insertAudienceChallans(
+					campaign.getId(),
+					minIssuedAt,
+					filterRanges,
+					rangesJson,
+					blankToNull(req.vehicleType()),
+					blankToNull(req.offenceCode()),
+					blankToNull(req.source()),
+					filterDivisions,
+					divisions);
+			campaigns.initJourneyState(campaign.getId(), journey.start());
+	
+			campaign.setStatus(CampaignStatus.SCHEDULED);
+			campaign.setLaunchedAt(now);
+			Campaign saved = campaigns.save(campaign);
+			CampaignRunLog.launched(saved.getName(), journey.start(), saved.getEstimatedAudience(),
+					saved.getEstimatedChallans(), nextActionAt.toString());
+			CampaignOverviewLog.launched(saved.getId(), saved.getName(), saved.getEstimatedAudience());
+			return saved;
+	
+		} finally {
+			CampaignRunLog.unbind();
+		}
 	}
 
 	public AudiencePreviewRequest parseFilter(Campaign campaign) {

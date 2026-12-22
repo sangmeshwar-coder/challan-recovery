@@ -21,7 +21,7 @@
 .jr-illus b{color:#b45309;border:1px solid #e0a35f;padding:2px 6px;border-radius:3px;font-weight:600}
 
 .jr-canvas-hint{padding:6px 16px;font-size:12px;color:#6b7280;border-bottom:1px solid #e6e8ec;background:#fbfaf7}
-.jr-canvas{background:#f7f6f2;overflow:auto;min-height:420px;cursor:grab;overscroll-behavior:contain}
+.jr-canvas{background:#f7f6f2;overflow:auto;height:calc(100vh - 230px);min-height:460px;cursor:grab;overscroll-behavior:contain}
 .jr-canvas.panning{cursor:grabbing;user-select:none}
 .jr-canvas.panning .jr-node{pointer-events:none}
 .jr-sizer{position:relative;margin:0 auto}
@@ -70,9 +70,12 @@
 
 .jr-branches{border:1px solid #d9dce1;border-radius:4px;overflow:hidden}
 .jr-bhead{display:flex;justify-content:space-between;padding:8px 12px;background:#f4f4f1;font-size:13px;font-weight:700}
-.jr-branch{padding:10px 12px;border-top:1px solid #e6e8ec;display:grid;gap:8px}
-.jr-branch-top{display:flex;gap:8px;align-items:center}
+.jr-branch{padding:9px 12px;border-top:1px solid #e6e8ec;display:grid;gap:6px}
+.jr-branch-top{display:flex;gap:6px;align-items:center}
 .jr-branch-top select,.jr-branch-top .jr-cond{flex:1;min-width:0}
+.jr-branch-paid{background:#eef8f2;color:#1f5e3b;border:1px solid #c6e6d3;border-radius:4px;padding:6px 10px;font-size:12px;font-weight:600}
+.jr-day-input{width:60px !important;padding:5px 7px !important;font-size:12px !important}
+.jr-groups summary{cursor:pointer;font-size:12px;font-weight:700;color:#3d4350}
 .jr-cond{display:grid;grid-template-columns:1fr 1fr 80px;gap:6px}
 .jr-cond select,.jr-cond input{padding:7px 8px;border:1px solid #cfd4dc;border-radius:4px;font:inherit;font-size:12px;min-width:0;width:100%}
 .jr-rm{background:none;border:none;color:#6b7280;cursor:pointer;font-size:15px;padding:2px 6px;border-radius:4px}
@@ -91,5 +94,6 @@
 .jr-danger:hover:not(:disabled){background:#fde8e6}
 .jr-danger:disabled{opacity:.4;cursor:not-allowed}
 .jr-hint{font-size:12px;color:#6b7280;margin:0;line-height:1.4}
+.jr-inlabel { font-size: 11px; font-weight: 600; color: #4b5563; margin-bottom: 4px; }
 
 @media (max-width:1100px){.jr-layout{grid-template-columns:1fr}.jr-panel{position:static;max-height:none}}
