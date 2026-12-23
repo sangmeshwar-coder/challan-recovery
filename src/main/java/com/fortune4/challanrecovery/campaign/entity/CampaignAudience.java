@@ -12,6 +12,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -78,4 +79,11 @@ public class CampaignAudience {
 
 	@Column(name = "cycle_no", nullable = false)
 	private int cycleNo = 1;
+
+	@Version
+	@Column(name = "version", nullable = false)
+	private long version;
+
+	@Column(name = "leased_until")
+	private Instant leasedUntil;
 }

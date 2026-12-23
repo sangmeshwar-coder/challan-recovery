@@ -691,26 +691,70 @@
 		canvas.scrollTop = 0;
 	}
 
+	const loaderEl = document.getElementById('jrLoader');
+	const loaderText = document.getElementById('jrLoaderText');
+
+	function setCanvasLoading(loading, text) {
+		if (!loaderEl) return;
+		canvas.setAttribute('aria-busy', loading ? 'true' : 'false');
+		loaderEl.hidden = !loading;
+		if (text && loaderText) loaderText.textContent = text;
+		const oldRetry = loaderEl.querySelector('.jr-loader-retry');
+		if (oldRetry) oldRetry.remove();
+	}
+
+	function showCanvasError(message) {
+		if (!loaderEl) return;
+		canvas.setAttribute('aria-busy', 'false');
+		loaderEl.hidden = false;
+		const spinner = loaderEl.querySelector('.jr-spinner');
+		if (spinner) spinner.style.display = 'none';
+		if (loaderText) loaderText.textContent = message;
+		const oldRetry = loaderEl.querySelector('.jr-loader-retry');
+		if (oldRetry) oldRetry.remove();
+		loaderEl.append(h('button', {
+			type: 'button',
+			class: 'jr-loader-retry',
+			text: 'Retry',
+			onclick: () => {
+				if (spinner) spinner.style.display = '';
+				load();
+			}
+		}));
+	}
+
 	async function load() {
-		const res = await fetch(api + '/data', { credentials: 'same-origin' });
-		if (!res.ok) { setStatus('Could not load the journey.'); return; }
-		journey = await res.json();
-		selectedId = null;
-		renderCanvas();
-		centerScroll();
-		renderPanel();
+		setCanvasLoading(true, 'Loading journey…');
+		try {
+			const res = await fetch(api + '/data', { credentials: 'same-origin' });
+			if (!res.ok) throw new Error('Load failed');
+			journey = await res.json();
+			selectedId = null;
+			renderCanvas();
+			centerScroll();
+			renderPanel();
+			setCanvasLoading(false);
+		} catch (err) {
+			setStatus('Could not load the journey.');
+			showCanvasError('Could not load the journey. Please try again.');
+		}
 	}
 
 	async function resetToDefault() {
 		if (!editable) return;
 		if (!window.confirm('Replace this journey with the default one? Your changes will be lost.')) return;
-		const res = await fetch(api + '/default', { credentials: 'same-origin' });
-		if (!res.ok) return;
-		journey = await res.json();
-		selectedId = null;
-		errors = [];
-		showErrors();
-		touch(true);
+		setCanvasLoading(true, 'Loading default journey…');
+		try {
+			const res = await fetch(api + '/default', { credentials: 'same-origin' });
+			if (!res.ok) throw new Error('Default load failed');
+			journey = await res.json();
+			selectedId = null;
+			errors = [];
+			showErrors();
+			touch(true);
+		} finally {
+			setCanvasLoading(false);
+		}
 	}
 
 	// ---------- wiring ----------

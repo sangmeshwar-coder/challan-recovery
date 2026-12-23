@@ -12,6 +12,9 @@ import java.util.Optional;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -56,29 +59,37 @@ public class CampaignAudienceService {
 	private final CampaignRepository campaigns;
 	private final ObjectMapper objectMapper;
 	private final JourneyService journeyService;
+	private final CacheManager cacheManager;
 
-	public CampaignAudienceService(CampaignRepository campaigns, ObjectMapper objectMapper, JourneyService journeyService) {
+	public CampaignAudienceService(CampaignRepository campaigns, ObjectMapper objectMapper,
+			JourneyService journeyService, CacheManager cacheManager) {
 		this.campaigns = campaigns;
 		this.objectMapper = objectMapper;
 		this.journeyService = journeyService;
+		this.cacheManager = cacheManager;
 	}
 
+	@Cacheable("divisions")
 	public List<String> getAvailableDivisions() {
 		return campaigns.findDistinctDivisions();
 	}
 
+	@Cacheable("offences")
 	public List<String> getAvailableOffences() {
 		return campaigns.findDistinctOffences();
 	}
 
+	@Cacheable("languages")
 	public List<String> getAvailableLanguages() {
 		return campaigns.findDistinctLanguages();
 	}
 
+	@Cacheable("sources")
 	public List<String> getAvailableSources() {
 		return campaigns.findDistinctSources();
 	}
 
+	@Cacheable("latestSync")
 	public Instant getLatestSyncTime() {
 		return campaigns.findLatestSyncTime();
 	}
@@ -91,6 +102,7 @@ public class CampaignAudienceService {
 		return toJson(parseFilter(campaign));
 	}
 
+	@Cacheable(value = "preview", key = "#req")
 	@Transactional(readOnly = true)
 	public AudiencePreviewResponse previewAudience(AudiencePreviewRequest req) {
 		List<AmountRule> amountRules = validateAndNormalizeAmountRules(req.amountRules());
@@ -109,6 +121,8 @@ public class CampaignAudienceService {
 
 		boolean filterDivisions = req.divisions() != null && !req.divisions().isEmpty();
 		List<String> divisions = filterDivisions ? req.divisions() : List.of("__NONE__");
+		
+		campaigns.useLargerWorkMem();   // add this
 
 		AudienceSummaryProjection s = campaigns.computeAudienceSummary(
 				minIssuedAt,
@@ -177,7 +191,10 @@ public class CampaignAudienceService {
 			return campaign; // already launched: never turn it back into a draft
 		}
 
-		AudiencePreviewResponse preview = previewAudience(req);
+		Cache previewCache = cacheManager != null ? cacheManager.getCache("preview") : null;
+		AudiencePreviewResponse preview = previewCache != null
+				? previewCache.get(req, AudiencePreviewResponse.class)
+				: null;
 		List<AmountRule> amountRules = validateAndNormalizeAmountRules(req.amountRules());
 		long firstVal1 = amountRules.get(0).value1();
 
@@ -192,9 +209,15 @@ public class CampaignAudienceService {
 				"{\"invalidMobile\":%b,\"dnd\":%b,\"optedOut\":%b,\"openDispute\":%b,\"paid48h\":%b,\"holdout5Pct\":%b}",
 				req.excludeInvalidMobile(), req.excludeDnd(), req.excludeOptedOut(),
 				req.excludeOpenDispute(), req.excludePaidLast48h(), req.excludeHoldout5Pct()));
-		campaign.setEstimatedAudience(preview.finalPeople());
-		campaign.setEstimatedChallans(preview.totalChallans());
-		campaign.setEstimatedPendingPaise(preview.totalPendingPaise());
+		if (preview != null) {
+			campaign.setEstimatedAudience(preview.finalPeople());
+			campaign.setEstimatedChallans(preview.totalChallans());
+			campaign.setEstimatedPendingPaise(preview.totalPendingPaise());
+		} else if (!existing) {
+			campaign.setEstimatedAudience(0L);
+			campaign.setEstimatedChallans(0L);
+			campaign.setEstimatedPendingPaise(0L);
+		}
 		campaign.setAudienceRuleSetId(audienceRuleSetId);
 
 		Campaign saved = campaigns.save(campaign);
@@ -205,17 +228,35 @@ public class CampaignAudienceService {
 	}
 
 	@Transactional
-	public Campaign launchCampaign(Long campaignId) {
+	public Campaign markPreparing(Long campaignId) {
 		Campaign campaign = campaigns.findByIdForUpdate(campaignId)
 				.orElseThrow(() -> new IllegalArgumentException("Campaign not found: " + campaignId));
 		if (campaign.getStatus() != CampaignStatus.DRAFT) {
+			throw new ApiException(HttpStatus.CONFLICT, "INVALID_STATE",
+					"Campaign must be in DRAFT status to launch (current: " + campaign.getStatus() + ")");
+		}
+		journeyService.snapshotForLaunch(campaign);
+		campaign.setStatus(CampaignStatus.PREPARING);
+		return campaigns.save(campaign);
+	}
+
+	@Transactional
+	public void revertPreparingToDraft(Long campaignId) {
+		campaigns.revertPreparingToDraft(campaignId);
+	}
+
+	@Transactional
+	public Campaign launchCampaign(Long campaignId) {
+		Campaign campaign = campaigns.findByIdForUpdate(campaignId)
+				.orElseThrow(() -> new IllegalArgumentException("Campaign not found: " + campaignId));
+		if (campaign.getStatus() != CampaignStatus.PREPARING) {
 			return campaign;
 		}
 		CampaignRunLog.bind(campaignId);
 		try {
 
 			AudiencePreviewRequest req = parseFilter(campaign);
-			JourneyDef journey = journeyService.snapshotForLaunch(campaign);
+			JourneyDef journey = journeyService.frozen(campaignId);
 			List<AmountRule> amountRules = validateAndNormalizeAmountRules(req.amountRules());
 			List<DateRule> dateRules = validateAndNormalizeDateRules(req.issuedRules());
 	

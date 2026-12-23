@@ -3,7 +3,9 @@ package com.fortune4.challanrecovery.campaign.web;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,6 +20,7 @@ import java.util.List;
 import java.util.UUID;
 
 import com.fortune4.challanrecovery.admin.web.AdminPanelController;
+import com.fortune4.challanrecovery.campaign.config.CampaignRabbitConfig;
 import com.fortune4.challanrecovery.campaign.dto.AudiencePreviewRequest;
 import com.fortune4.challanrecovery.campaign.dto.AudiencePreviewResponse;
 import com.fortune4.challanrecovery.campaign.entity.Campaign;
@@ -39,25 +42,29 @@ public class CampaignController {
 	public record SaveDraftResponse(Long id, String name, String status) {
 	}
 
+	public record FilterMetaResponse(List<String> divisions, List<String> offences, List<String> languages,
+			List<String> sources, String latestSyncLabel) {
+	}
+
 	public record TestWhatsAppRequest(String mobile, String language, String templateName,
 			List<String> parameters) {
 	}
 
 	private final CampaignAudienceService audienceService;
 	private final WhatsAppSender whatsAppSender;
+	private final RabbitTemplate rabbitTemplate;
 
-	public CampaignController(CampaignAudienceService audienceService, WhatsAppSender whatsAppSender) {
+	public CampaignController(CampaignAudienceService audienceService, WhatsAppSender whatsAppSender,
+			RabbitTemplate rabbitTemplate) {
 		this.audienceService = audienceService;
 		this.whatsAppSender = whatsAppSender;
+		this.rabbitTemplate = rabbitTemplate;
 	}
+
+	private static final DateTimeFormatter SYNC_LABEL_FMT = DateTimeFormatter.ofPattern("dd MMM, HH:mm").withZone(IST);
 
 	@GetMapping("/new")
 	public String newCampaign(@RequestParam(required = false) Long draftId, Model model) {
-		model.addAttribute("divisions", audienceService.getAvailableDivisions());
-		model.addAttribute("offences", audienceService.getAvailableOffences());
-		model.addAttribute("languages", audienceService.getAvailableLanguages());
-		model.addAttribute("sources", audienceService.getAvailableSources());
-		model.addAttribute("latestSync", audienceService.getLatestSyncTime());
 		model.addAttribute("defaultStart", LocalDateTime.now(IST).plusHours(1).withMinute(0).withSecond(0).withNano(0));
 		if (draftId != null) {
 			audienceService.findDraft(draftId).ifPresent(c -> {
@@ -70,6 +77,19 @@ public class CampaignController {
 			});
 		}
 		return "admin/campaign-audience";
+	}
+
+	@GetMapping("/meta")
+	@ResponseBody
+	public FilterMetaResponse filterMeta() {
+		Instant latest = audienceService.getLatestSyncTime();
+		String label = latest != null ? "Latest sync · " + SYNC_LABEL_FMT.format(latest) : "Latest sync";
+		return new FilterMetaResponse(
+				audienceService.getAvailableDivisions(),
+				audienceService.getAvailableOffences(),
+				audienceService.getAvailableLanguages(),
+				audienceService.getAvailableSources(),
+				label);
 	}
 
 	@PostMapping({ "/preview", "/audience-preview" })
@@ -92,8 +112,14 @@ public class CampaignController {
 	@PostMapping("/{id}/launch")
 	@ResponseBody
 	public SaveDraftResponse launch(@PathVariable Long id) {
-		Campaign launched = audienceService.launchCampaign(id);
-		return new SaveDraftResponse(launched.getId(), launched.getName(), launched.getStatus().name());
+		Campaign preparing = audienceService.markPreparing(id);
+		try {
+			rabbitTemplate.convertAndSend(CampaignRabbitConfig.LAUNCH_QUEUE, String.valueOf(id));
+		} catch (Exception e) {
+			audienceService.revertPreparingToDraft(id);
+			throw e;
+		}
+		return new SaveDraftResponse(preparing.getId(), preparing.getName(), preparing.getStatus().name());
 	}
 
 	@PostMapping("/test-whatsapp")

@@ -56,7 +56,11 @@
 					<span class="jr-illus">Numbers are estimates · <b>Illustrative</b></span>
 				</div>
 				<div class="jr-canvas-hint">Drag the background to move · Ctrl + scroll to zoom · click a box to edit</div>
-				<div class="jr-canvas" id="jrCanvas">
+				<div class="jr-canvas" id="jrCanvas" aria-busy="true">
+					<div class="jr-loader" id="jrLoader" role="status" aria-live="polite">
+						<span class="jr-spinner" aria-hidden="true"></span>
+						<span id="jrLoaderText">Loading journey…</span>
+					</div>
 					<div class="jr-sizer" id="jrSizer">
 						<div class="jr-stage" id="jrStage"></div>
 					</div>

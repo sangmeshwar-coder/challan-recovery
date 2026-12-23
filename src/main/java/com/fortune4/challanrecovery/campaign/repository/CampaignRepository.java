@@ -280,4 +280,15 @@ public interface CampaignRepository extends JpaRepository<Campaign, Long> {
 	
 	@Query(value = "SELECT CAST(pg_advisory_xact_lock(hashtext(:key)) AS text)", nativeQuery = true)
 	String lockKey(@Param("key") String key);
+
+	@Modifying
+	@Query(value = "UPDATE campaign SET status = 'RUNNING', updated_at = now() WHERE id = :id AND status = 'SCHEDULED'", nativeQuery = true)
+	int markRunning(@Param("id") Long id);
+
+	@Modifying
+	@Query(value = "UPDATE campaign SET status = 'DRAFT', updated_at = now() WHERE id = :id AND status = 'PREPARING'", nativeQuery = true)
+	int revertPreparingToDraft(@Param("id") Long id);
+	
+	@Query(value = "SELECT set_config('work_mem', '128MB', true)", nativeQuery = true)
+	String useLargerWorkMem();
 }

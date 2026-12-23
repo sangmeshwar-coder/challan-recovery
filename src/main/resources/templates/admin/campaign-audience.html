@@ -95,9 +95,25 @@
 		.camp-excl-item { display: flex; align-items: center; gap: 8px; }
 
 		.camp-hero { background: #14171c; color: #fff; border-radius: 6px; padding: 16px; margin-bottom: 16px; }
-		.camp-hero .label { font-size: 12px; color: #b7bec9; }
-		.camp-hero .big { font-size: 28px; font-weight: 700; margin: 4px 0; }
-		.camp-hero .sub { font-size: 12px; color: #cfd5df; }
+		.camp-hero .label { font-size: 12px; color: #b7bec9; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+		.camp-hero .big { font-size: 28px; font-weight: 700; margin: 4px 0; transition: opacity .15s; }
+		.camp-hero .sub { font-size: 12px; color: #cfd5df; transition: opacity .15s; }
+		.camp-loading { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: #cfd5df; opacity: 0; pointer-events: none; transition: opacity .15s; white-space: nowrap; }
+		.camp-spinner { width: 11px; height: 11px; border: 1.5px solid rgba(255,255,255,.3); border-top-color: #fff; border-radius: 50%; animation: camp-spin .7s linear infinite; flex-shrink: 0; }
+		.camp-hero.is-loading .camp-loading { opacity: 1; }
+		.camp-hero.is-loading .big, .camp-hero.is-loading .sub { opacity: .4; }
+		.camp-excl-count { transition: opacity .15s; }
+		#exclCard.is-loading .camp-excl-count { opacity: .4; }
+		#wfCard.is-loading .camp-wf-val { display: inline-block; min-width: 36px; text-align: right; color: transparent; border-radius: 4px; background: linear-gradient(90deg, #eceef2 25%, #d9dce1 50%, #eceef2 75%); background-size: 200% 100%; animation: camp-shimmer 1.2s ease-in-out infinite; }
+		#barsCard.is-loading .camp-bar-val, #barsCard.is-loading .camp-bar-labels { opacity: .4; }
+		#barsCard.is-loading .camp-bar { opacity: .4; background: linear-gradient(90deg, #14171c 25%, #5b6270 50%, #14171c 75%); background-size: 200% 100%; animation: camp-shimmer 1.2s ease-in-out infinite; }
+		#barsCard.is-loading .camp-bar.muted { background: linear-gradient(90deg, #d9dce1 25%, #eceef2 50%, #d9dce1 75%); background-size: 200% 100%; animation: camp-shimmer 1.2s ease-in-out infinite; }
+		@keyframes camp-spin { to { transform: rotate(360deg); } }
+		@keyframes camp-shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+		@media (prefers-reduced-motion: reduce) {
+			.camp-spinner, #wfCard.is-loading .camp-wf-val, #barsCard.is-loading .camp-bar, #barsCard.is-loading .camp-bar.muted { animation: none; }
+			.camp-loading, .camp-hero .big, .camp-hero .sub, .camp-excl-count { transition: none; }
+		}
 
 		.camp-wf-row { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid #eceef2; font-size: 13px; }
 		.camp-wf-row:last-child { border-bottom: none; font-weight: 700; }
@@ -169,8 +185,7 @@
 					th:value="${draftName != null ? draftName : 'December recovery · ₹300 and above'}">
 			</label>
 			<label>Data as of
-				<input type="text" readonly
-					th:value="${latestSync != null ? 'Latest sync · ' + #temporals.format(latestSync, 'dd MMM, HH:mm') : 'Latest sync'}">
+				<input type="text" id="dataAsOf" readonly value="Latest sync…">
 			</label>
 			<label>Start
 				<input type="datetime-local" id="startAt"
@@ -251,7 +266,6 @@
 							<strong>Division</strong> is any of
 							<select id="divisionSelect" style="padding:4px 8px;">
 								<option value="">All divisions</option>
-								<option th:each="d : ${divisions}" th:value="${d}" th:text="${d}">DIV</option>
 							</select>
 						</div>
 						<button type="button" class="ua-btn small" id="clearDivBtn">Remove</button>
@@ -277,7 +291,6 @@
 								<span class="ua-hint">and</span> <strong>Offence</strong> is
 								<select id="offenceSelect" style="padding:4px 8px;">
 									<option value="">Any</option>
-									<option th:each="o : ${offences}" th:value="${o}" th:text="${o}">OFF</option>
 								</select>
 							</div>
 							<button type="button" class="ua-btn small" data-remove-cond="offenceRow" data-clear-select="offenceSelect">Remove</button>
@@ -287,7 +300,6 @@
 								<span class="ua-hint">and</span> <strong>Language</strong> is
 								<select id="languageSelect" style="padding:4px 8px;">
 									<option value="">Any</option>
-									<option th:each="l : ${languages}" th:value="${l}" th:text="${l}">LANG</option>
 								</select>
 							</div>
 							<button type="button" class="ua-btn small" data-remove-cond="languageRow" data-clear-select="languageSelect">Remove</button>
@@ -297,7 +309,6 @@
 								<span class="ua-hint">and</span> <strong>Source</strong> is
 								<select id="sourceSelect" style="padding:4px 8px;">
 									<option value="">Any</option>
-									<option th:each="s : ${sources}" th:value="${s}" th:text="${s}">SRC</option>
 								</select>
 							</div>
 							<button type="button" class="ua-btn small" data-remove-cond="sourceRow" data-clear-select="sourceSelect">Remove</button>
@@ -319,37 +330,40 @@
 					</div>
 				</div>
 
-				<div class="camp-card">
+				<div class="camp-card" id="exclCard" aria-busy="false">
 					<div class="camp-card-head">
 						<h2>Always left out</h2>
 					</div>
 					<div class="camp-excl-grid">
-						<label class="camp-excl-item"><input type="checkbox" id="exInvalid" checked> Invalid or missing mobile · <span id="cntInvalid">0</span></label>
-						<label class="camp-excl-item"><input type="checkbox" id="exDnd" checked> On the national DND list · <span id="cntDnd">0</span></label>
-						<label class="camp-excl-item"><input type="checkbox" id="exOptedOut" checked> Opted out (STOP / voice key 9) · <span id="cntOptedOut">0</span></label>
-						<label class="camp-excl-item"><input type="checkbox" id="exDispute" checked> Open dispute or "already paid" case · <span id="cntDispute">0</span></label>
-						<label class="camp-excl-item"><input type="checkbox" id="exPaid48h" checked> Paid in the last 48 hours · <span id="cntPaid48h">0</span></label>
-						<label class="camp-excl-item"><input type="checkbox" id="exHoldout" checked> Hold back 5% as a no-reminder group · <span id="cntHoldout">0</span></label>
+						<label class="camp-excl-item"><input type="checkbox" id="exInvalid" checked> Invalid or missing mobile · <span class="camp-excl-count" id="cntInvalid">0</span></label>
+						<label class="camp-excl-item"><input type="checkbox" id="exDnd" checked> On the national DND list · <span class="camp-excl-count" id="cntDnd">0</span></label>
+						<label class="camp-excl-item"><input type="checkbox" id="exOptedOut" checked> Opted out (STOP / voice key 9) · <span class="camp-excl-count" id="cntOptedOut">0</span></label>
+						<label class="camp-excl-item"><input type="checkbox" id="exDispute" checked> Open dispute or "already paid" case · <span class="camp-excl-count" id="cntDispute">0</span></label>
+						<label class="camp-excl-item"><input type="checkbox" id="exPaid48h" checked> Paid in the last 48 hours · <span class="camp-excl-count" id="cntPaid48h">0</span></label>
+						<label class="camp-excl-item"><input type="checkbox" id="exHoldout" checked> Hold back 5% as a no-reminder group · <span class="camp-excl-count" id="cntHoldout">0</span></label>
 					</div>
 				</div>
 			</div>
 
 			<div>
-				<div class="camp-hero">
-					<div class="label">Will get the first SMS</div>
+				<div class="camp-hero" id="heroCard" aria-busy="false">
+					<div class="label">
+						<span>Will get the first SMS</span>
+						<span class="camp-loading" id="heroLoading" aria-hidden="true"><span class="camp-spinner"></span>Calculating audience…</span>
+					</div>
 					<div class="big" id="heroPeople">0 people</div>
 					<div class="sub" id="heroSub">0 challans · ₹0 pending · first SMS est. ₹0</div>
 				</div>
 
-				<div class="camp-card">
+				<div class="camp-card" id="wfCard" aria-busy="false">
 					<div class="camp-card-head"><h2>How we got there</h2></div>
-					<div class="camp-wf-row"><span>People with unpaid challans</span><span id="wfUnpaid">0</span></div>
-					<div class="camp-wf-row"><span id="wfMinLabel">Pending ₹300 or more</span><span id="wfAboveMin">0</span></div>
-					<div class="camp-wf-row"><span>After the "always left out" rules</span><span id="wfAfterLeftOut">0</span></div>
-					<div class="camp-wf-row"><span>After the 5% no-reminder group</span><span id="wfFinal">0</span></div>
+					<div class="camp-wf-row"><span>People with unpaid challans</span><span class="camp-wf-val" id="wfUnpaid">0</span></div>
+					<div class="camp-wf-row"><span id="wfMinLabel">Pending ₹300 or more</span><span class="camp-wf-val" id="wfAboveMin">0</span></div>
+					<div class="camp-wf-row"><span>After the "always left out" rules</span><span class="camp-wf-val" id="wfAfterLeftOut">0</span></div>
+					<div class="camp-wf-row"><span>After the 5% no-reminder group</span><span class="camp-wf-val" id="wfFinal">0</span></div>
 				</div>
 
-				<div class="camp-card">
+				<div class="camp-card" id="barsCard" aria-busy="false">
 					<div class="camp-card-head"><h2>People by amount pending</h2></div>
 					<div class="camp-bars" id="amountBars"></div>
 					<div class="camp-bar-labels" id="amountLabels"></div>
@@ -614,57 +628,123 @@
 				}).join(', ');
 			}
 
-			async function refreshPreview() {
+			let previewTimer;
+			let previewDelayTimer = null;
+			let previewController = null;
+			let previewSeq = 0;
+			const previewCardIds = ['heroCard', 'wfCard', 'barsCard', 'exclCard'];
+
+			function setPreviewLoading(loading) {
+				for (const id of previewCardIds) {
+					const el = document.getElementById(id);
+					if (!el) continue;
+					el.classList.toggle('is-loading', loading);
+					el.setAttribute('aria-busy', loading ? 'true' : 'false');
+				}
+				const heroLoading = document.getElementById('heroLoading');
+				if (heroLoading) heroLoading.setAttribute('aria-hidden', loading ? 'false' : 'true');
+			}
+
+			function clearPreviewValues() {
+				document.getElementById('heroPeople').textContent = '—';
+				document.getElementById('heroSub').textContent = '—';
+				for (const id of ['wfUnpaid', 'wfAboveMin', 'wfAfterLeftOut', 'wfFinal',
+					'cntInvalid', 'cntDnd', 'cntOptedOut', 'cntDispute', 'cntPaid48h', 'cntHoldout']) {
+					document.getElementById(id).textContent = '—';
+				}
+				document.getElementById('amountBars').innerHTML = '';
+				document.getElementById('amountLabels').innerHTML = '';
+			}
+
+			function refreshPreview() {
+				clearTimeout(previewTimer);
+				previewTimer = setTimeout(loadPreview, 350);
+			}
+
+			async function loadPreview() {
+				if (previewController) previewController.abort();
+				const controller = new AbortController();
+				previewController = controller;
+				const seq = ++previewSeq;
+
+				clearTimeout(previewDelayTimer);
+				previewDelayTimer = setTimeout(() => {
+					if (seq === previewSeq) setPreviewLoading(true);
+				}, 150);
+
 				const payload = buildPayload();
 				if (!nameEdited) nameInput.value = suggestName(payload);
-				
 				document.getElementById('wfMinLabel').textContent = formatAmountRulesLabel(payload.amount_rules);
-				const res = await fetch(previewUrl, {
-					method: 'POST',
-					headers: postHeaders(),
-					credentials: 'same-origin',
-					body: JSON.stringify(payload)
-				});
-				if (!res.ok) return;
-				const d = await res.json();
-				document.getElementById('heroPeople').textContent = fmtNum(d.final_people) + ' people';
-				document.getElementById('heroSub').textContent =
-					fmtNum(d.total_challans) + ' challans · ' + fmtRupeesCompact(d.total_pending_paise) + ' pending · first SMS est. ' + fmtRupees(d.estimated_sms_cost_paise);
 
-				document.getElementById('wfUnpaid').textContent = fmtNum(d.people_with_unpaid_challans);
-				document.getElementById('wfAboveMin').textContent = fmtNum(d.people_pending_above_min);
-				document.getElementById('wfAfterLeftOut').textContent = fmtNum(d.people_after_always_left_out);
-				document.getElementById('wfFinal').textContent = fmtNum(d.people_after_holdout);
+				try {
+					const res = await fetch(previewUrl, {
+						method: 'POST',
+						headers: postHeaders(),
+						credentials: 'same-origin',
+						body: JSON.stringify(payload),
+						signal: controller.signal
+					});
+					if (seq !== previewSeq) return;
+					const contentType = res.headers.get('content-type') || '';
+					if (!res.ok || !contentType.includes('application/json')) {
+						throw new Error('Preview request failed');
+					}
+					const d = await res.json();
+					if (seq !== previewSeq) return;
 
-				document.getElementById('cntInvalid').textContent = fmtNum(d.excluded_invalid_mobile);
-				document.getElementById('cntDnd').textContent = fmtNum(d.excluded_dnd);
-				document.getElementById('cntOptedOut').textContent = fmtNum(d.excluded_opted_out);
-				document.getElementById('cntDispute').textContent = fmtNum(d.excluded_open_dispute);
-				document.getElementById('cntPaid48h').textContent = fmtNum(d.excluded_paid_last48h);
-				document.getElementById('cntHoldout').textContent = fmtNum(d.excluded_holdout5_pct);
+					document.getElementById('heroPeople').textContent = fmtNum(d.final_people) + ' people';
+					document.getElementById('heroSub').textContent =
+						fmtNum(d.total_challans) + ' challans · ' + fmtRupeesCompact(d.total_pending_paise) + ' pending · first SMS est. ' + fmtRupees(d.estimated_sms_cost_paise);
 
-				const barsEl = document.getElementById('amountBars');
-				const labelsEl = document.getElementById('amountLabels');
-				barsEl.innerHTML = '';
-				labelsEl.innerHTML = '';
-				const bands = d.amount_bands || [];
-				const maxVal = Math.max(1, ...bands.map(b => b.people_count || 0));
-				for (const b of bands) {
-					const col = document.createElement('div');
-					col.className = 'camp-bar-col';
-					const val = document.createElement('div');
-					val.className = 'camp-bar-val';
-					val.textContent = fmtNum(b.people_count);
-					const bar = document.createElement('div');
-					bar.className = 'camp-bar' + (b.included ? '' : ' muted');
-					bar.style.height = Math.max(4, Math.round(((b.people_count || 0) / maxVal) * 90)) + 'px';
-					col.appendChild(val);
-					col.appendChild(bar);
-					barsEl.appendChild(col);
+					document.getElementById('wfUnpaid').textContent = fmtNum(d.people_with_unpaid_challans);
+					document.getElementById('wfAboveMin').textContent = fmtNum(d.people_pending_above_min);
+					document.getElementById('wfAfterLeftOut').textContent = fmtNum(d.people_after_always_left_out);
+					document.getElementById('wfFinal').textContent = fmtNum(d.people_after_holdout);
 
-					const lbl = document.createElement('div');
-					lbl.textContent = b.label;
-					labelsEl.appendChild(lbl);
+					document.getElementById('cntInvalid').textContent = fmtNum(d.excluded_invalid_mobile);
+					document.getElementById('cntDnd').textContent = fmtNum(d.excluded_dnd);
+					document.getElementById('cntOptedOut').textContent = fmtNum(d.excluded_opted_out);
+					document.getElementById('cntDispute').textContent = fmtNum(d.excluded_open_dispute);
+					document.getElementById('cntPaid48h').textContent = fmtNum(d.excluded_paid_last48h);
+					document.getElementById('cntHoldout').textContent = fmtNum(d.excluded_holdout5_pct);
+
+					const barsEl = document.getElementById('amountBars');
+					const labelsEl = document.getElementById('amountLabels');
+					barsEl.innerHTML = '';
+					labelsEl.innerHTML = '';
+					const bands = d.amount_bands || [];
+					const maxVal = Math.max(1, ...bands.map(b => b.people_count || 0));
+					for (const b of bands) {
+						const col = document.createElement('div');
+						col.className = 'camp-bar-col';
+						const val = document.createElement('div');
+						val.className = 'camp-bar-val';
+						val.textContent = fmtNum(b.people_count);
+						const bar = document.createElement('div');
+						bar.className = 'camp-bar' + (b.included ? '' : ' muted');
+						bar.style.height = Math.max(4, Math.round(((b.people_count || 0) / maxVal) * 90)) + 'px';
+						col.appendChild(val);
+						col.appendChild(bar);
+						barsEl.appendChild(col);
+
+						const lbl = document.createElement('div');
+						lbl.textContent = b.label;
+						labelsEl.appendChild(lbl);
+					}
+				} catch (err) {
+					if (err && err.name === 'AbortError') return;
+					if (seq !== previewSeq) return;
+					clearPreviewValues();
+					if (typeof window.showToast === 'function') {
+						window.showToast("Couldn't calculate the audience. Please try again.", 'error');
+					}
+				} finally {
+					if (seq === previewSeq) {
+						clearTimeout(previewDelayTimer);
+						previewDelayTimer = null;
+						setPreviewLoading(false);
+						previewController = null;
+					}
 				}
 			}
 
@@ -766,7 +846,22 @@
 				return saved;
 			}
 
-			document.getElementById('saveDraftBtn').addEventListener('click', async () => {
+			const saveDraftBtn = document.getElementById('saveDraftBtn');
+			const nextJourneyBtn = document.getElementById('nextJourneyBtn');
+
+			async function withSavingButton(btn, fn) {
+				const origText = btn.textContent;
+				btn.disabled = true;
+				btn.textContent = 'Saving…';
+				try {
+					return await fn();
+				} finally {
+					btn.disabled = false;
+					btn.textContent = origText;
+				}
+			}
+
+			saveDraftBtn.addEventListener('click', () => withSavingButton(saveDraftBtn, async () => {
 				const saved = await saveDraftRequest();
 				if (saved) {
 					const st = document.getElementById('draftStatus');
@@ -774,7 +869,7 @@
 					window.showToast('Draft #' + saved.id + ' saved.');
 					st.hidden = false;
 				}
-			});
+			}));
 
 			document.getElementById('launchBtn').addEventListener('click', async () => {
 				const saved = await saveDraftRequest();
@@ -796,9 +891,16 @@
 				}
 			});
 			
-			document.getElementById('nextJourneyBtn').addEventListener('click', async () => {
+			nextJourneyBtn.addEventListener('click', async () => {
+				const origText = nextJourneyBtn.textContent;
+				nextJourneyBtn.disabled = true;
+				nextJourneyBtn.textContent = 'Saving…';
 				const saved = await saveDraftRequest();
-				if (!saved) return;
+				if (!saved) {
+					nextJourneyBtn.disabled = false;
+					nextJourneyBtn.textContent = origText;
+					return;
+				}
 				const campaignsUrl = /*[[@{/admin/campaigns}]]*/ '/admin/campaigns';
 				window.location.href = campaignsUrl + '/' + encodeURIComponent(saved.id) + '/journey';
 			});
@@ -864,12 +966,68 @@
 				refreshPreview();
 			};
 
+			const pendingSelectValues = {
+				divisionSelect: '',
+				offenceSelect: '',
+				languageSelect: '',
+				sourceSelect: ''
+			};
+
+			function populateSelect(id, items, defaultLabel) {
+				const sel = document.getElementById(id);
+				if (!sel) return;
+				const wanted = pendingSelectValues[id] || sel.value || '';
+				sel.innerHTML = '';
+				const def = document.createElement('option');
+				def.value = '';
+				def.textContent = defaultLabel;
+				sel.appendChild(def);
+				for (const item of items || []) {
+					const opt = document.createElement('option');
+					opt.value = item;
+					opt.textContent = item;
+					sel.appendChild(opt);
+				}
+				if (wanted) {
+					sel.value = wanted;
+				}
+			}
+
+			async function loadFilterMeta() {
+				try {
+					const res = await fetch('/admin/campaigns/meta', { credentials: 'same-origin' });
+					if (!res.ok) return;
+					const meta = await res.json();
+					const syncEl = document.getElementById('dataAsOf');
+					if (syncEl) syncEl.value = meta.latest_sync_label || meta.latestSyncLabel || 'Latest sync';
+					populateSelect('divisionSelect', meta.divisions, 'All divisions');
+					populateSelect('offenceSelect', meta.offences, 'Any');
+					populateSelect('languageSelect', meta.languages, 'Any');
+					populateSelect('sourceSelect', meta.sources, 'Any');
+				} catch (err) {
+					const syncEl = document.getElementById('dataAsOf');
+					if (syncEl) syncEl.value = 'Latest sync';
+				}
+			}
+
 			if (initialFilter) {
+				pendingSelectValues.divisionSelect = (initialFilter.divisions && initialFilter.divisions[0]) || '';
+				pendingSelectValues.offenceSelect = initialFilter.offence_code || '';
+				pendingSelectValues.languageSelect = initialFilter.language || '';
+				pendingSelectValues.sourceSelect = initialFilter.source || '';
+				const hasMetaFilter = Boolean(pendingSelectValues.divisionSelect || pendingSelectValues.offenceSelect
+					|| pendingSelectValues.languageSelect || pendingSelectValues.sourceSelect);
 				window.applyFilterState(initialFilter);
+				if (hasMetaFilter) {
+					loadFilterMeta().then(() => loadPreview());
+				} else {
+					loadFilterMeta();
+				}
 			} else {
 				addAmountRuleRow('AT_LEAST', 300, null);
 				addDateRuleRow('ON_OR_BEFORE', '', '');
-				refreshPreview();
+				loadPreview();
+				loadFilterMeta();
 			}
 
 			function syncQuickPick() {
@@ -885,10 +1043,10 @@
 			amountRulesList.addEventListener('change', syncQuickPick);
 
 			// After Back, the browser restores field values without firing events, so recalculate.
-			window.addEventListener('pageshow', () => {
-				syncQuickPick();
-				refreshPreview();
-				setTimeout(() => { syncQuickPick(); refreshPreview(); }, 300);
+			window.addEventListener('pageshow', (e) => {
+			syncQuickPick();
+			const nav = performance.getEntriesByType('navigation')[0];
+			if (e.persisted || nav?.type === 'back_forward') refreshPreview();
 			});
 		})();
 	</script>

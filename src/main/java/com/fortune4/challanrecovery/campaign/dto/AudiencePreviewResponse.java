@@ -1,5 +1,6 @@
 package com.fortune4.challanrecovery.campaign.dto;
 
+import java.io.Serializable;
 import java.util.List;
 
 public record AudiencePreviewResponse(
@@ -17,8 +18,9 @@ public record AudiencePreviewResponse(
 		long excludedOpenDispute,
 		long excludedPaidLast48h,
 		long excludedHoldout5Pct,
-		List<AmountBandBucket> amountBands) {
+		List<AmountBandBucket> amountBands) implements Serializable {
 
-	public record AmountBandBucket(String label, long minRupees, long peopleCount, boolean included) {
+	public record AmountBandBucket(String label, long minRupees, long peopleCount, boolean included)
+			implements Serializable {
 	}
 }

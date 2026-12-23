@@ -1,6 +1,6 @@
 # Challan Recovery — Project Status
 
-## Database Tables (Flyway V1–V16)
+## Database Tables (Flyway V1–V17)
 - **Core:** `challan`, `payment`, `citizen`, `vehicle`, `contact_attempt`
 - **Sync & Import:** `sync_run`, `rejected_record`, `sync_job`
 - **Admin & Auth:** `app_user`, `audit_log`, `backup_code`
@@ -18,7 +18,7 @@
 - `TwoFactorController` — `/admin/2fa`
 - `ChallanUploadController` — `/admin/data-sync` (API triggers, challan/payment/users uploads, run history, payment impact)
 - `SyncController` — `/v1/admin/sync` (OAuth2 API sync)
-- `CampaignController` — `/admin/campaigns` (`/new`, `/preview`, `/draft`, `/{id}/launch`, `/test-whatsapp`)
+- `CampaignController` — `/admin/campaigns` (`/new`, `/meta`, `/preview`, `/draft`, `/{id}/launch`, `/test-whatsapp`)
 - `AudienceRuleSetController` — `/admin/campaigns/rule-sets` (CRUD)
 - `JourneyController` — `/admin/campaigns/{id}/journey` (view, data, save, default)
 - `WhatsAppWebhookController` — `/v1/webhooks/whatsapp` (`/status`, `/inbound`)
@@ -26,10 +26,11 @@
 ## Services & Engine
 - **Imports:** `SyncService`, `SyncJobQueue`, `ChallanImportService`, `ChallanFileImportService`, `PaymentImportService`, `PaymentFileImportService`, `UserImportService`, `UserFileImportService`
 - **Admin & Auth:** `AppUserDetailsService`, `LoginAttemptService`, `TwoFactorService`, `AuditService`
-- **Campaigns:** `CampaignAudienceService`, `AudienceRuleSetService`, `JourneyService`, `JourneyEngine`, `CampaignSendService`, `CampaignSendScheduler`, `SendingWindow`, `CampaignAttributionService`
+- **Campaigns:** `CampaignAudienceService`, `AudienceRuleSetService`, `JourneyService`, `JourneyEngine`, `CampaignSendService`, `CampaignSendScheduler`, `CampaignWorker`, `SendingWindow`, `CampaignAttributionService`
 - **Channels:** `WhatsAppClient`, `WhatsAppSender`, `WhatsAppWebhookService`, `SmsSender`, `VoiceSender`
 
-## Campaign Logging
-- `CampaignRunLog` → `logs/campaign-run.log` (per-event detailed run log)
-- `CampaignOverviewLog` → `logs/campaign-overview.log` (per-step summary flushed on `batchEnd`)
-- Configured via `src/main/resources/logback-spring.xml`
+## Async Processing, Caching & Logging
+- **RabbitMQ:** `CampaignRabbitConfig` (`campaign.step`, `campaign.step.dlq`, `campaign.launch`); lease-based 5s scheduler publishes due IDs to `CampaignWorker`
+- **Redis Cache:** `@EnableCaching` (`5m` TTL) for `preview`, `divisions`, `offences`, `languages`, `sources`, `latestSync`; `saveDraft` reads cached preview estimates
+- **Campaign UI:** Instant render on `/admin/campaigns/new` with async `/meta` & preview loader; canvas loader with retry on `/journey`; saving state on buttons
+- **Logging:** `CampaignRunLog` → `logs/campaign-run.log`; `CampaignOverviewLog` → `logs/campaign-overview.log` (`logback-spring.xml`)
